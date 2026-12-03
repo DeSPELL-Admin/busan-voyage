@@ -142,3 +142,5 @@
 /* Tailwind preflight가 svg·canvas를 block으로 만든다. 범례의 작은 그림은 글자 옆에 둔다. */
 .vm #leg svg{display:inline-block}
 .vm .gauge text{font-family:var(--font-jua),sans-serif}
+/* 1280px 노트북에서 머리글 메뉴가 시계 패널 밑에 깔리지 않게 속도 단추 글자를 숨긴다(aria-label은 남음) */
+@media(max-width:1380px){.vm .seg .u{display:none}}
