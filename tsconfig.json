@@ -1,0 +1,12 @@
+{
+  "//": "anchor test(ts-mocha)용. 앱과 패키지는 각자 tsconfig.json을 쓴다.",
+  "compilerOptions": {
+    "types": ["mocha", "chai"],
+    "typeRoots": ["./node_modules/@types"],
+    "lib": ["es2015"],
+    "module": "commonjs",
+    "target": "es6",
+    "esModuleInterop": true
+  },
+  "include": ["tests", "migrations"]
+}

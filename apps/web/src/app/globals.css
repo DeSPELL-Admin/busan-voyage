@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+/* 지도 프로토타입 팔레트 (HANDOFF 8절) */
+:root {
+  --panel: #fff8e8;
+  --line: #8a7a55;
+  --ink: #2b2116;
+  --gold: #e0a53a;
+  --eca: #c8371e;
+  --sea: #9cc3cf;
+  --land: #e8d7ac;
+}
+
+@theme inline {
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-gold: var(--gold);
+  --color-eca: var(--eca);
+  --color-sea: var(--sea);
+  --color-land: var(--land);
+  --font-sans: var(--font-noto-sans);
+  --font-serif: var(--font-noto-serif);
+}
+
+body {
+  background: var(--sea);
+  color: var(--ink);
+  font-family: var(--font-noto-sans), sans-serif;
+}

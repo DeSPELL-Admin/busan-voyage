@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/dist
+**/*.tsbuildinfo
+target
+.anchor
+test-ledger
+.git
+.env
+.env.*
+docs
+data/ais-replay

@@ -1,0 +1,25 @@
+node_modules/
+dist/
+.next/
+out/
+*.tsbuildinfo
+# 시험 커버리지 출력만. apps/server/src/coverage/(경제성 모듈)는 올린다
+/coverage/
+apps/*/coverage/
+packages/*/coverage/
+
+# Anchor / Rust
+target/
+.anchor/
+test-ledger/
+.surfpool/
+**/*.rs.bk
+
+# 비밀값: 예시 파일만 올린다
+.env
+.env.*
+!.env.example
+*.keypair.json
+id.json
+
+.DS_Store

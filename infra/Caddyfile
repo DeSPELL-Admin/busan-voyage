@@ -1,0 +1,13 @@
+# SITE_ADDRESS가 도메인이면 caddy가 HTTPS 인증서를 자동으로 받는다. 로컬은 :80
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# REST와 WS(업그레이드는 reverse_proxy가 그대로 넘긴다)
+	handle /api/* {
+		reverse_proxy server:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

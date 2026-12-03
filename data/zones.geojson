@@ -1,0 +1,117 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "cn",
+        "name": "중국 장강 하구 ECA",
+        "openLoopScrubber": "forbidden",
+        "source": "prototype-simplified, 실제 규정·경계 확인 필요"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              120.6,
+              32.9
+            ],
+            [
+              123,
+              32.5
+            ],
+            [
+              123.1,
+              29.6
+            ],
+            [
+              121.7,
+              29.1
+            ],
+            [
+              120.4,
+              30.6
+            ],
+            [
+              120.6,
+              32.9
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "kr",
+        "name": "부산항 ECA",
+        "openLoopScrubber": "forbidden",
+        "source": "prototype-simplified, 실제 규정·경계 확인 필요"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              128.7,
+              35.25
+            ],
+            [
+              129.3,
+              35.25
+            ],
+            [
+              129.3,
+              34.88
+            ],
+            [
+              128.7,
+              34.88
+            ],
+            [
+              128.7,
+              35.25
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "hk",
+        "name": "주강 삼각주 ECA",
+        "openLoopScrubber": "forbidden",
+        "source": "prototype-simplified, 실제 규정·경계 확인 필요"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              113.2,
+              22.9
+            ],
+            [
+              114.9,
+              22.8
+            ],
+            [
+              114.8,
+              21.9
+            ],
+            [
+              113.3,
+              21.8
+            ],
+            [
+              113.2,
+              22.9
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

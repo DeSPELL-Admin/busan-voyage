@@ -1,0 +1,65 @@
+# 실행: docker compose --env-file .env -f infra/docker-compose.yml up --build
+# (.env는 .env.example을 복사해 만든다. 없으면 아래 기본값으로 로컬에서 뜬다)
+name: busan-voyage
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-voyage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voyage-local}
+      POSTGRES_DB: ${POSTGRES_DB:-voyage}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # 첫 실행 초기화 중의 임시 서버는 유닉스 소켓만 열어서, TCP로 물어야 초기화가 끝난 뒤 healthy가 된다
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.server
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-voyage}:${POSTGRES_PASSWORD:-voyage-local}@db:5432/${POSTGRES_DB:-voyage}
+      AISSTREAM_API_KEY: ${AISSTREAM_API_KEY:-}
+      SOLANA_CLUSTER: ${SOLANA_CLUSTER:-devnet}
+      SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
+      ORACLE_KEYPAIR_PATH: ${ORACLE_KEYPAIR_PATH:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - server
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

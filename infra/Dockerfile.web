@@ -1,0 +1,20 @@
+# 빌드 컨텍스트는 레포 루트 (infra/docker-compose.yml의 context: ..)
+FROM node:24-alpine AS build
+RUN npm i -g pnpm@10.28.1
+WORKDIR /repo
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/web ./apps/web
+RUN pnpm install --frozen-lockfile --filter @busan-voyage/web...
+RUN pnpm --filter @busan-voyage/web... build
+# standalone 서버는 public과 .next/static을 따로 복사해야 서빙한다 (Next output 문서)
+RUN cp -r apps/web/public apps/web/.next/standalone/apps/web/ \
+ && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/
+
+FROM node:24-alpine
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+WORKDIR /app
+COPY --from=build /repo/apps/web/.next/standalone ./
+USER node
+EXPOSE 3000
+CMD ["node", "apps/web/server.js"]
