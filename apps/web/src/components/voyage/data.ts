@@ -1,21 +1,12 @@
-// 메인 지도에 올리는 데모 데이터. 선박·수치는 샘플이고, 나중에 서버(AIS 리플레이·오라클)에서 받는다.
-import { coverage, coverageBand, type CoverageBand } from "@busan-voyage/shared";
+// 메인 지도에 올리는 데이터. 리스 선박의 위치·항적·ECA·게이지는 서버(AIS 리플레이, api.ts)에서 받는다.
+// 여기 남은 것은 지도 장식, 주변 회색 배, 서버가 아직 주지 않는 샘플(보유·배당·계산 근거), 서버가 없을 때 보일 구역이다.
+import type { CoverageBand, LonLat, ZonesResponse } from "@busan-voyage/shared";
 
-/** [경도, 위도] */
-export type LonLat = [number, number];
+export type { LonLat };
 
-export interface LeaseShipData {
-  id: "A" | "B";
-  name: string;
-  code: string;
-  imo: string;
-  from: string;
-  to: string;
-  route: LonLat[];
-  /** 항로 위 시작 위치. 0~1이면 항로 길이 비율, "beforeEca"면 첫 ECA 120km 앞 */
-  start: number | "beforeEca";
-  kn: number;
-  /** 연료 소모 t/일 */
+/** 서버가 주지 않는 리스 선박 샘플. 서버 선박 id로 찾는다 */
+export interface ShipSample {
+  /** 연료 소모 t/일 (서버 설정과 같은 값, 패널의 계산 근거) */
   fuel: number;
   /** VLSFO − HSFO 가격차 $/t */
   spread: number;
@@ -27,41 +18,23 @@ export interface LeaseShipData {
   hold: number;
   /** 다음 배당 예상(원) */
   est: number;
+  /** 컨테이너 색 순서 */
   seed: number;
 }
 
-export const BUSAN: LonLat = [129.05, 35.06];
+export const SHIP_SAMPLES: Record<string, ShipSample> = {
+  A: { fuel: 45, spread: 120, lease: 986, avg: 5.2, hold: 1200, est: 38400, seed: 0 },
+  B: { fuel: 22, spread: 120, lease: 986, avg: 1.6, hold: 800, est: 25600, seed: 2 },
+};
 
-/** 공해에서 스크러버를 하루 내내 돌릴 때와 ECA 안(가동 0)의 커버리지 */
-export function shipCoverage(s: LeaseShipData, inEca: boolean): number {
-  return coverage({
-    scrubberHoursRatio: inEca ? 0 : 1,
-    fuelTonsPerDay: s.fuel,
-    fuelSpreadUsdPerTon: s.spread,
-    annualLeaseUsd: s.lease * 365,
-  });
-}
+export const BUSAN: LonLat = [129.05, 35.06];
 
 export const BAND_HEX: Record<CoverageBand, string> = {
   safe: "#22B07D",
   caution: "#FF9F1C",
   danger: "#F0544F",
 };
-export const covHex = (v: number) => BAND_HEX[coverageBand(v)];
 export const fmtCov = (v: number) => v.toFixed(1) + "×";
-
-export const LEASE_SHIPS: LeaseShipData[] = [
-  {
-    id: "A", name: "해운대 스타", code: "SBL-A", imo: "IMO 9800001", from: "부산", to: "싱가포르",
-    route: [BUSAN, [128.85, 34.6], [127.6, 33.85], [126.1, 32.7], [124.4, 30.6], [122.7, 27.6], [121.0, 25.4], [119.9, 24.2], [118.6, 22.4], [116.2, 20.6], [113.0, 17.0], [110.6, 12.2], [108.0, 8.4], [105.4, 4.2], [104.6, 1.9], [103.9, 1.25]],
-    start: 0.36, kn: 18.2, fuel: 45, spread: 120, lease: 986, avg: 5.2, hold: 1200, est: 38400, seed: 0,
-  },
-  {
-    id: "B", name: "영도 파이오니어", code: "SBL-B", imo: "IMO 9800002", from: "부산", to: "상하이",
-    route: [BUSAN, [128.85, 34.6], [127.6, 33.95], [126.2, 33.75], [125.0, 33.1], [123.6, 32.0], [122.6, 31.3], [122.15, 30.75], [121.95, 30.62]],
-    start: "beforeEca", kn: 15.4, fuel: 22, spread: 120, lease: 986, avg: 1.6, hold: 800, est: 25600, seed: 2,
-  },
-];
 
 /** 주변 선박(회색). 항로만 있고 수치는 없다. */
 export const GHOST_ROUTES: LonLat[][] = [
@@ -79,14 +52,30 @@ export interface Zone {
   id: string;
   name: string;
   sub: string;
-  poly: LonLat[];
+  /** 바깥 고리들. 닫는 점(처음과 같은 끝 점)은 뺀다 */
+  polys: LonLat[][];
 }
 
-/** 배출규제해역(ECA). 안에서는 개방형 스크러버를 못 써서 커버리지가 0이 된다. */
-export const ZONES: Zone[] = [
-  { id: "cn", name: "중국 장강 하구 ECA", sub: "개방형 스크러버 금지", poly: [[120.6, 32.9], [123.0, 32.5], [123.1, 29.6], [121.7, 29.1], [120.4, 30.6]] },
-  { id: "kr", name: "부산항 ECA", sub: "", poly: [[128.7, 35.25], [129.3, 35.25], [129.3, 34.88], [128.7, 34.88]] },
-  { id: "hk", name: "주강 삼각주 ECA", sub: "", poly: [[113.2, 22.9], [114.9, 22.8], [114.8, 21.9], [113.3, 21.8]] },
+const SUB_FORBIDDEN = "개방형 스크러버 금지";
+
+/** 서버 /api/zones(GeoJSON)를 지도 구역으로. 구멍은 그리지 않는다 */
+export function zonesFromGeoJson(fc: ZonesResponse): Zone[] {
+  return fc.features.map((f) => {
+    const g = f.geometry;
+    const outer = g.type === "Polygon" ? [g.coordinates[0]] : g.coordinates.map((p) => p[0]);
+    const polys = outer.filter((r): r is LonLat[] => !!r && r.length >= 3).map((r) => {
+      const [a, b] = [r[0], r[r.length - 1]];
+      return a[0] === b[0] && a[1] === b[1] ? r.slice(0, -1) : r.slice();
+    });
+    return { id: f.properties.id, name: f.properties.name, sub: f.properties.openLoopScrubber === "forbidden" ? SUB_FORBIDDEN : "", polys };
+  });
+}
+
+/** 서버에 닿지 않을 때 보이는 배출규제해역(ECA). data/zones.geojson과 같은 모양이다. */
+export const FALLBACK_ZONES: Zone[] = [
+  { id: "cn", name: "중국 장강 하구 ECA", sub: SUB_FORBIDDEN, polys: [[[120.6, 32.9], [123.0, 32.5], [123.1, 29.6], [121.7, 29.1], [120.4, 30.6]]] },
+  { id: "kr", name: "부산항 ECA", sub: SUB_FORBIDDEN, polys: [[[128.7, 35.25], [129.3, 35.25], [129.3, 34.88], [128.7, 34.88]]] },
+  { id: "hk", name: "주강 삼각주 ECA", sub: SUB_FORBIDDEN, polys: [[[113.2, 22.9], [114.9, 22.8], [114.8, 21.9], [113.3, 21.8]]] },
 ];
 
 /** 이름, 경도, 위도, 클래스, 라벨 우선순위(낮을수록 먼저) */

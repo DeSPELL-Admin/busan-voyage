@@ -8,10 +8,12 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import type { ReplayControlRequest, ReplayStatus, ShipState, ShipTrackResponse, WsServerMessage, ZonesResponse } from "@busan-voyage/shared";
 import {
-  BUSAN, DESERTS, GHOST_ROUTES, LEASE_SHIPS, MOUNTAINS, PORTS, TOUR_TEXT, WHALES, ZONES,
-  covHex, fmtCov, shipCoverage, type LeaseShipData, type LonLat,
+  BAND_HEX, BUSAN, DESERTS, FALLBACK_ZONES, GHOST_ROUTES, MOUNTAINS, PORTS, SHIP_SAMPLES, TOUR_TEXT, WHALES,
+  fmtCov, zonesFromGeoJson, type LonLat, type ShipSample, type Zone,
 } from "./data";
+import { apiUrl, getJson, wsUrl } from "./api";
 
 declare global {
   interface Window {
@@ -44,14 +46,6 @@ const hav = (a: LonLat, b: LonLat) => {
   const s = Math.sin(dl / 2) ** 2 + Math.cos(a[1] * D2R) * Math.cos(b[1] * D2R) * Math.sin(dn / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(s));
 };
-const inPoly = (pt: LonLat, poly: LonLat[]) => {
-  let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-};
 const mulberry = (seed: number) => () => {
   let a = seed | 0;
   a = (a + 0x6d2b79f5) | 0;
@@ -60,13 +54,14 @@ const mulberry = (seed: number) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-/** innerHTML에 넣는 글자. 지금은 data.ts 값이지만 나중에 서버 값이 들어온다. */
+/** innerHTML에 넣는 글자. 선박 이름·구역 이름은 서버 값이다. */
 const esc = (v: string | number) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const desertK = (x: number, y: number) =>
   Math.max(0, ...DESERTS.map((b) => sstep(Math.min(x - b[0], b[2] - x, y - b[1], b[3] - y), 0, 4)));
 
 interface RoutePt { lo: number; la: number; n: V3; d: number }
-interface Route { L: number; pts: RoutePt[]; step: number }
+/** wd: 경유점(입력 wp)마다 처음부터 잰 거리(km). 항적 시각을 거리로 바꿀 때 쓴다 */
+interface Route { L: number; pts: RoutePt[]; step: number; wd: Float64Array }
 interface Head { lo: number; la: number; n: V3; t: V3 }
 interface Moving {
   holder: THREE.Group;
@@ -74,19 +69,26 @@ interface Moving {
   fwd: V3;
   route: Route;
   d: number;
-  kn: number;
   seed: number;
   h: Head;
 }
-interface Lease extends Moving, Omit<LeaseShipData, "route" | "seed" | "start"> {
+/** 주변 회색 배: 서버가 주지 않아 정한 속력으로 데모 항로를 돈다 */
+interface Ghost extends Moving { kn: number }
+/** 리스 선박: 위치·ECA·게이지는 서버 값(st), 항적은 서버 /track(range=all) */
+interface Lease extends Moving {
+  id: string;
+  st: ShipState;
+  sample: ShipSample | null;
+  /** 항적 점마다 시각(ms). route.wd와 짝이다 */
+  times: Float64Array;
   band: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshToonMaterial>;
   ring: THREE.Mesh;
-  full: number;
-  inEca: boolean | null;
   rib: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   lab: Label;
   labHtml: string;
 }
+/** 한 번에 그릴 수 있는 리스 선박 수(연기·불빛 버퍼 크기). 넘는 배는 그리지 않는다 */
+const MAX_LEASE = 8;
 interface Label {
   e: HTMLDivElement;
   n: V3 | null;
@@ -469,67 +471,95 @@ void main(){
     return { holder, body, n, ph: i * 1.9 };
   });
 
-  // ---------- ECA ----------
+  // ---------- ECA: 서버 /api/zones, 닿지 않으면 FALLBACK_ZONES. 한 번만 그린다 ----------
   const lineMats: LineMaterial[] = [];
-  const zoneC = new Map<string, LonLat>();
-  {
+  let zonesBuilt = false;
+  function buildZones(zones: Zone[]) {
+    if (zonesBuilt || disposed) return;
+    zonesBuilt = true;
     const geos: THREE.BufferGeometry[] = [], seg: number[] = [];
-    for (const z of ZONES) {
-      const g = new THREE.ShapeGeometry(new THREE.Shape(z.poly.map(([lo, la]) => new THREE.Vector2(lo, la))));
-      const p = g.attributes.position, ll = new Float32Array(p.count * 2);
-      for (let i = 0; i < p.count; i++) {
-        const lo = p.getX(i), la = p.getY(i);
-        ll[i * 2] = lo; ll[i * 2 + 1] = la;
-        const v = ll2v(lo, la, 1.0007);
-        p.setXYZ(i, v.x, v.y, v.z);
-      }
-      g.setAttribute("ll", new THREE.BufferAttribute(ll, 2));
-      g.deleteAttribute("uv");
-      g.deleteAttribute("normal");
-      geos.push(g);
-      const pts = [...z.poly, z.poly[0]];
-      for (let i = 0; i < pts.length - 1; i++) {
-        const [a0, b0] = pts[i], [a1, b1] = pts[i + 1];
-        for (let k = 0; k < 8; k++) {
-          const u = k / 8, v = (k + 1) / 8;
-          const A = ll2v(a0 + (a1 - a0) * u, b0 + (b1 - b0) * u, 1.0009), B = ll2v(a0 + (a1 - a0) * v, b0 + (b1 - b0) * v, 1.0009);
-          seg.push(A.x, A.y, A.z, B.x, B.y, B.z);
+    for (const z of zones) {
+      for (const poly of z.polys) {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(poly.map(([lo, la]) => new THREE.Vector2(lo, la))));
+        const p = g.attributes.position, ll = new Float32Array(p.count * 2);
+        for (let i = 0; i < p.count; i++) {
+          const lo = p.getX(i), la = p.getY(i);
+          ll[i * 2] = lo; ll[i * 2 + 1] = la;
+          const v = ll2v(lo, la, 1.0007);
+          p.setXYZ(i, v.x, v.y, v.z);
+        }
+        g.setAttribute("ll", new THREE.BufferAttribute(ll, 2));
+        g.deleteAttribute("uv");
+        g.deleteAttribute("normal");
+        geos.push(g);
+        const pts = [...poly, poly[0]];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [a0, b0] = pts[i], [a1, b1] = pts[i + 1];
+          for (let k = 0; k < 8; k++) {
+            const u = k / 8, v = (k + 1) / 8;
+            const A = ll2v(a0 + (a1 - a0) * u, b0 + (b1 - b0) * u, 1.0009), B = ll2v(a0 + (a1 - a0) * v, b0 + (b1 - b0) * v, 1.0009);
+            seg.push(A.x, A.y, A.z, B.x, B.y, B.z);
+          }
         }
       }
-      let cx = 0;
-      z.poly.forEach((q) => (cx += q[0]));
-      zoneC.set(z.id, [cx / z.poly.length, Math.min(...z.poly.map((q) => q[1])) - 0.25]);
+      // 이름표는 구역의 첫 고리 아래쪽 가운데
+      const p0 = z.polys[0];
+      if (p0) {
+        let cx = 0;
+        p0.forEach((q) => (cx += q[0]));
+        addL(esc(z.name + (z.sub ? " · " + z.sub : "")), "zone", ll2v(cx / p0.length, Math.min(...p0.map((q) => q[1])) - 0.25), null, 3);
+      }
     }
+    if (!geos.length) return;
     scene.add(new THREE.Mesh(merge(geos), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       vertexShader: "attribute vec2 ll;varying vec2 v;void main(){v=ll;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader: "varying vec2 v;void main(){float s=fract((v.x+v.y)*4.),w=fwidth((v.x+v.y)*4.)*1.2;float h=smoothstep(.45-w,.45,s)-smoothstep(.85,.85+w,s);gl_FragColor=vec4(mix(vec3(1.,.89,.87),vec3(.94,.33,.31),h),.55+.3*h);}",
     })));
     const lm = new LineMaterial({ color: 0xf0544f, linewidth: 3 });
+    lm.resolution.set(innerWidth, innerHeight);
     lineMats.push(lm);
     scene.add(new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm));
   }
 
   // ---------- 항로 ----------
-  function mkRoute(wp: LonLat[]): Route {
-    const seg: number[] = [];
+  // 경유점(또는 AIS 항적 점)을 4km 간격으로 다시 나눈다. 같은 자리 점(정박)이 이어져도 0으로 나누지 않는다
+  function mkRoute(wp0: LonLat[]): Route {
+    const wp = wp0.length > 1 ? wp0 : [wp0[0], wp0[0]];
+    const seg: number[] = [], wd = new Float64Array(wp.length);
     let L = 0;
-    for (let i = 0; i < wp.length - 1; i++) { const d = hav(wp[i], wp[i + 1]); seg.push(d); L += d; }
-    const n = Math.ceil(L / 4), pts: RoutePt[] = [];
+    for (let i = 0; i < wp.length - 1; i++) { const d = hav(wp[i], wp[i + 1]); seg.push(d); L += d; wd[i + 1] = L; }
+    const n = Math.max(1, Math.ceil(L / 4)), pts: RoutePt[] = [];
     let si = 0, acc = 0;
     for (let i = 0; i <= n; i++) {
       const d = (i * L) / n;
       while (si < seg.length - 1 && acc + seg[si] < d) { acc += seg[si]; si++; }
-      const f = Math.min(1, (d - acc) / seg[si]), a = wp[si], b = wp[si + 1], lo = a[0] + (b[0] - a[0]) * f, la = a[1] + (b[1] - a[1]) * f;
+      const f = seg[si] > 0 ? Math.min(1, (d - acc) / seg[si]) : 0, a = wp[si], b = wp[si + 1], lo = a[0] + (b[0] - a[0]) * f, la = a[1] + (b[1] - a[1]) * f;
       pts.push({ lo, la, n: ll2v(lo, la), d });
     }
-    return { L, pts, step: L / n };
+    return { L, pts, step: L / n || 1, wd };
   }
-  const at = (r: Route, d: number): Head => {
+  const mkHead = (): Head => ({ lo: 0, la: 0, n: new V3(), t: new V3() });
+  /** 항로 위 거리 d의 위치를 o에 쓴다(매 프레임 부르므로 새로 만들지 않는다) */
+  const at = (r: Route, d: number, o: Head): Head => {
     const i = Math.min(r.pts.length - 2, Math.max(0, Math.floor(d / r.step))), a = r.pts[i], b = r.pts[i + 1];
     const f = Math.min(1, Math.max(0, (d - a.d) / r.step));
-    return { lo: a.lo + (b.lo - a.lo) * f, la: a.la + (b.la - a.la) * f, n: new V3().lerpVectors(a.n, b.n, f).normalize(), t: new V3().subVectors(b.n, a.n) };
+    o.lo = a.lo + (b.lo - a.lo) * f;
+    o.la = a.la + (b.la - a.la) * f;
+    o.n.lerpVectors(a.n, b.n, f).normalize();
+    o.t.subVectors(b.n, a.n);
+    return o;
   };
+  /** 리플레이 시각 ms에 항적 위 거리. 서버처럼 두 보고 사이를 시각 비율로 잇는다 */
+  function distAt(s: Lease, ms: number) {
+    const T = s.times, W = s.route.wd, n = T.length;
+    if (!n || ms <= T[0]) return 0;
+    if (ms >= T[n - 1]) return W[n - 1];
+    let lo = 0, hi = n - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (T[mid] <= ms) lo = mid; else hi = mid - 1; }
+    const span = T[lo + 1] - T[lo];
+    return W[lo] + (span > 0 ? (W[lo + 1] - W[lo]) * ((ms - T[lo]) / span) : 0);
+  }
   // 지나온 길은 테두리 있는 금색 띠, 남은 길은 보드게임 말판 같은 점
   const ribV = `attribute vec3 sd;attribute float side,dist;uniform float uHead,uW;varying float vD,vS;
 void main(){vD=dist;vS=side;vec3 p=position+sd*side*uW;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`;
@@ -616,15 +646,13 @@ void main(){float b=uHead-vD,e=abs(vS);
     return { holder, body, fwd: new V3() };
   }
 
-  const ZP = ZONES.map((z) => z.poly);
-  const STO: Lease[] = LEASE_SHIPS.map((data) => {
-    const { route: wp, start, seed, ...rest } = data;
-    const route = mkRoute(wp);
-    let d: number;
-    if (start === "beforeEca") {
-      const p = route.pts.find((q) => inPoly([q.lo, q.la], ZP[0]));
-      d = p ? Math.max(0, p.d - 120) : 0;
-    } else d = route.L * start;
+  // 리스 선박은 서버 선박 목록과 항적을 받은 뒤 mkLease로 만든다(그 전에는 없다)
+  const STO: Lease[] = [];
+  function mkLease(st: ShipState, track: ShipTrackResponse): Lease {
+    const sample = SHIP_SAMPLES[st.id] ?? null, seed = sample?.seed ?? STO.length;
+    const pts = track.points.length ? track.points : [{ t: st.at, lon: st.lon, lat: st.lat, inEca: st.inEca }];
+    const route = mkRoute(pts.map((p): LonLat => [p.lon, p.lat]));
+    const times = Float64Array.from(pts, (p) => Date.parse(p.t));
     const hull = mkHull(shipGeo(true, seed));
     const band = new THREE.Mesh(
       new THREE.CylinderGeometry(0.073, 0.073, 0.05, 12),
@@ -637,18 +665,19 @@ void main(){float b=uHead-vD,e=abs(vS);
     ring.visible = false;
     hull.holder.add(ring);
     const s: Lease = {
-      ...rest, ...hull, route, d, seed, band, ring, h: at(route, d),
-      full: shipCoverage(data, false), inEca: null, rib: mkRibbon(route),
-      lab: null as unknown as Label, labHtml: "",
+      ...hull, id: st.id, st, sample, times, route, d: 0, seed, band, ring, h: mkHead(),
+      rib: mkRibbon(route), lab: null as unknown as Label, labHtml: "",
     };
+    s.d = distAt(s, simMs);
+    place(s);
     return s;
-  });
-  const GH: Moving[] = GHOST_ROUTES.map((wp, i) => {
+  }
+  const GH: Ghost[] = GHOST_ROUTES.map((wp, i) => {
     const route = mkRoute(wp), d = route.L * ((i * 0.37) % 1);
-    return { route, d, kn: 13 + (i % 4) * 2, seed: i, h: at(route, d), ...mkHull(GGEO[i % 2]) };
+    return { route, d, kn: 13 + (i % 4) * 2, seed: i, h: at(route, d, mkHead()), ...mkHull(GGEO[i % 2]) };
   });
-  const SHIPS: Moving[] = [...STO, ...GH];
-  const isLease = (s: Moving): s is Lease => (STO as Moving[]).includes(s);
+  let SHIPS: Moving[] = [...GH];
+  const isLease = (s: Moving): s is Lease => "st" in s;
 
   // ---------- 점(연기·불빛·고래 물줄기) ----------
   const ptV = `attribute float a,sz;attribute vec3 col;uniform float uScale;varying float va;varying vec3 vc;
@@ -671,11 +700,12 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     const attr = (k: string) => g.getAttribute(k) as THREE.BufferAttribute;
     return { m, pos: attr("position"), a: attr("a"), sz: attr("sz"), col: attr("col") };
   }
-  const PUFF = 6, smoke = mkPoints(STO.length * PUFF + WH.length * 5, false);
-  const glow = mkPoints(SHIPS.length * 3, true);
+  // 리스 선박은 나중에 생기므로 MAX_LEASE척 자리를 미리 잡는다(빈 자리는 투명)
+  const PUFF = 6, smoke = mkPoints(MAX_LEASE * PUFF + WH.length * 5, false);
+  const glow = mkPoints((GH.length + MAX_LEASE) * 3, true);
   {
     const cs = [new Col("#FFF3C4"), new Col("#FF5A4A"), new Col("#5CFF8F")];
-    for (let i = 0; i < SHIPS.length; i++) for (let j = 0; j < 3; j++) glow.col.setXYZ(i * 3 + j, cs[j].r, cs[j].g, cs[j].b);
+    for (let i = 0; i < GH.length + MAX_LEASE; i++) for (let j = 0; j < 3; j++) glow.col.setXYZ(i * 3 + j, cs[j].r, cs[j].g, cs[j].b);
   }
   const LOFF = [new V3(0.38, 0.33, 0), new V3(-0.37, 0.3, -0.15), new V3(-0.37, 0.3, 0.15)], _p = new V3();
 
@@ -695,12 +725,6 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     l.port = [lo, la, c ? 0.2 : 0.3];
     l.e.onclick = () => { follow = null; updShip(); focusTo(ll2v(lo, la), c ? 0.2 : 0.3); };
   }
-  for (const z of ZONES) {
-    const c = zoneC.get(z.id) ?? z.poly[0];
-    addL(esc(z.name + (z.sub ? " · " + z.sub : "")), "zone", ll2v(c[0], c[1]), null, 3);
-  }
-  for (const s of STO) s.lab = addL("", "sh", null, s, 0);
-  const curCov = (s: Lease) => (s.inEca ? 0 : s.full);
 
   // ---------- 패널 ----------
   function sprite(seed: number) {
@@ -718,22 +742,34 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     g.fillStyle = "#3B5FA8"; g.fill(hull); g.save(); g.clip(hull); g.fillStyle = "#FF6B5B"; g.fillRect(0, 29, 60, 5); g.restore(); g.stroke(hull);
     return c;
   }
-  const SPR = new Map(STO.map((s) => [s.id, sprite(s.seed)]));
+  const SPR = new Map<string, HTMLCanvasElement>();
   const portrait = (c: HTMLCanvasElement, id: string) => {
-    const spr = SPR.get(id as Lease["id"]);
-    if (!spr) return;
+    const s = STO.find((x) => x.id === id);
+    if (!s) return;
+    let spr = SPR.get(id);
+    if (!spr) { spr = sprite(s.seed); SPR.set(id, spr); }
     const d = Math.min(devicePixelRatio || 1, 2);
     c.width = 58 * d; c.height = 40 * d;
     const g = ctx2d(c);
     g.scale(d, d);
     g.drawImage(spr, -1, 0, 60, 40);
   };
-  let sel: Lease = STO[0], follow: Moving | null = null;
+  let sel: Lease | null = null, follow: Moving | null = null;
+  /** 아직 사람이 배를 고르지 않았으면 서버 배가 도착할 때 첫 배(id 순)를 고른다 */
+  let autoSel = true;
   const fleetList = $("fleetList"), shipEl = $("ship");
+  // 서버 연결: idle(처음 붙는 중) · on · off(닿지 않음) · nodata(서버는 있는데 리플레이를 못 읽음)
+  let net: "idle" | "on" | "off" | "nodata" = "idle";
+  const NET_TXT = {
+    idle: "서버에 연결하는 중…",
+    off: "서버에 연결할 수 없어요. 다시 연결하는 중이에요.",
+    nodata: "서버가 AIS 리플레이를 읽지 못했어요. 다시 연결하는 중이에요.",
+  };
   function renderFleet() {
-    fleetList.innerHTML = STO.map((s) => {
-      const v = curCov(s);
-      return `<button class="sc ${s === sel ? "on" : ""}" data-id="${s.id}" aria-pressed="${s === sel}"><canvas class="pt" data-pt="${s.id}" aria-hidden="true"></canvas><span class="bd"><b>${esc(s.name)}</b><span class="r"><span class="rt">${esc(s.from)} → ${esc(s.to)}</span><span class="pill" style="background:${covHex(v)}">${fmtCov(v)}</span></span><span class="r"><span>${s.inEca ? "ECA 안 · 스크러버 쉬는 중" : "공해 · 스크러버 가동"}</span><span>${esc(s.code)}</span></span></span></button>`;
+    const note = net === "on" && STO.length ? "" : `<div class="net ${net === "idle" || net === "on" ? "" : "bad"}" role="status">${net === "on" ? NET_TXT.idle : NET_TXT[net]}</div>`;
+    fleetList.innerHTML = note + STO.map((s) => {
+      const st = s.st, v = st.coverage;
+      return `<button class="sc ${s === sel ? "on" : ""}" data-id="${esc(s.id)}" aria-pressed="${s === sel}"><canvas class="pt" data-pt="${esc(s.id)}" aria-hidden="true"></canvas><span class="bd"><b>${esc(st.name)}</b><span class="r"><span class="rt">${esc(st.from)} → ${esc(st.to)}</span><span class="pill" style="background:${BAND_HEX[st.band]}">${fmtCov(v)}</span></span><span class="r"><span>${st.inEca ? "ECA 안 · 스크러버 쉬는 중" : "공해 · 스크러버 가동"}</span><span>${esc(st.code)}</span></span></span></button>`;
     }).join("");
     fleetList.querySelectorAll<HTMLCanvasElement>("canvas").forEach((c) => portrait(c, c.dataset.pt ?? ""));
   }
@@ -745,25 +781,28 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   const ang = (v: number) => Math.PI - (Math.min(v, 3) / 3) * Math.PI;
   let KK: Record<string, HTMLElement> = {};
   function renderShip() {
-    const s = sel, v = curCov(s), g = 0.07;
+    const s = sel;
+    shipEl.hidden = !s;
+    if (!s) { shipEl.replaceChildren(); KK = {}; return; }
+    const st = s.st, x = s.sample, v = st.coverage, g = 0.07;
     const ticks = [0, 1, 2, 3].map((n) => {
       const a = ang(n), c = Math.cos(a), si = Math.sin(a);
       return `<text x="${(100 + 106 * c).toFixed(1)}" y="${(106 - 106 * si).toFixed(1)}" font-size="17" text-anchor="middle" fill="#6A7290">${n}</text>`;
     }).join("");
     const a = ang(v);
-    shipEl.innerHTML = `<div class="shh"><canvas class="pt" data-pt="${s.id}" aria-hidden="true"></canvas><div><h2>${esc(s.name)}</h2><div class="sub">${esc(s.imo)} · ${esc(s.code)}</div></div><button class="x" id="shipX" aria-label="닫기">×</button></div>
+    shipEl.innerHTML = `<div class="shh"><canvas class="pt" data-pt="${esc(s.id)}" aria-hidden="true"></canvas><div><h2>${esc(st.name)}</h2><div class="sub">${esc(st.imo)} · ${esc(st.code)}</div></div><button class="x" id="shipX" aria-label="닫기">×</button></div>
   <div class="sub" data-k="pos"></div><div class="prog"><i data-k="bar"></i></div><div class="sub" data-k="rest"></div>
   <div class="gauge"><svg viewBox="-14 -8 228 122" aria-hidden="true">
     <path d="${arcPath(Math.PI, 0, 80)}" stroke="#2E3A59" stroke-width="27" fill="none" stroke-linecap="round"/>
     <path d="${arcPath(Math.PI - g, (2 * Math.PI) / 3 + g, 80)}" stroke="#F0544F" stroke-width="19" fill="none" stroke-linecap="round"/><path d="${arcPath((2 * Math.PI) / 3 - g, Math.PI / 3 + g, 80)}" stroke="#FF9F1C" stroke-width="19" fill="none" stroke-linecap="round"/><path d="${arcPath(Math.PI / 3 - g, g, 80)}" stroke="#22B07D" stroke-width="19" fill="none" stroke-linecap="round"/>${ticks}
     <line x1="100" y1="100" x2="${(100 + 60 * Math.cos(a)).toFixed(1)}" y2="${(100 - 60 * Math.sin(a)).toFixed(1)}" stroke="#2E3A59" stroke-width="8" stroke-linecap="round"/>
     <circle cx="100" cy="100" r="12" fill="#FFC93C" stroke="#2E3A59" stroke-width="4"/></svg>
-    <div><div class="v" style="color:${covHex(v)}">${fmtCov(v)}</div><div class="l">스크러버 경제성 · 오늘</div><div class="l">30일 평균 <b>${fmtCov(s.avg)}</b></div></div></div>
-  <div class="st ${s.inEca ? "off" : "run"}">${s.inEca ? "■ ECA 안 — 스크러버 쉬는 중, 저유황유 사용" : "● 공해 — 스크러버 가동, 고유황유 사용"}</div>
-  <div class="hide-m"><dl><dt>연료 소모</dt><dd>${s.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${s.spread}/t</dd><dt>일 리스료</dt><dd>$${s.lease}</dd><dt>계산</dt><dd>${s.inEca ? "가동 0시간 → 0×" : `${s.fuel}×${s.spread}÷${s.lease}`}</dd></dl></div>
-  <div class="mine"><div class="sub">내 보유 · ${esc(s.code)}</div><div class="big">${s.hold.toLocaleString()} 토큰</div>
-  <div>다음 배당 12/31 · 예상 ₩${s.est.toLocaleString()}</div>
-  <p>배당은 선사의 실제 리스료 입금 기준이에요. 게이지가 내려가도 입금이 정상이면 배당은 그대로예요.</p></div>
+    <div><div class="v" style="color:${BAND_HEX[st.band]}">${fmtCov(v)}</div><div class="l">스크러버 경제성 · 오늘</div>${x ? `<div class="l">30일 평균 <b>${fmtCov(x.avg)}</b></div>` : ""}</div></div>
+  <div class="st ${st.inEca ? "off" : "run"}">${st.inEca ? "■ ECA 안 — 스크러버 쉬는 중, 저유황유 사용" : "● 공해 — 스크러버 가동, 고유황유 사용"}</div>
+  ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd><dt>계산</dt><dd>${st.inEca ? "가동 0시간 → 0×" : `${x.fuel}×${x.spread}÷${x.lease}`}</dd></dl></div>
+  <div class="mine"><div class="sub">내 보유 · ${esc(st.code)}</div><div class="big">${x.hold.toLocaleString()} 토큰</div>
+  <div>다음 배당 12/31 · 예상 ₩${x.est.toLocaleString()}</div>
+  <p>배당은 선사의 실제 리스료 입금 기준이에요. 게이지가 내려가도 입금이 정상이면 배당은 그대로예요.</p></div>` : ""}
   <button class="btn" id="see"></button>
   <button class="btn pri" id="sub">추가 청약</button>`;
     KK = {};
@@ -773,11 +812,16 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     updShip();
   }
   function updShip() {
-    const s = sel, h = s.h, pct = (s.d / s.route.L) * 100, left = s.route.L - s.d, eta = left / (s.kn * 1.852);
-    if (!KK.pos) return;
-    KK.pos.textContent = `${s.from} → ${s.to} · ${s.kn} kn · ${h.la.toFixed(2)}°N ${h.lo.toFixed(2)}°E`;
+    const s = sel;
+    if (!s || !KK.pos) return;
+    const st = s.st, h = s.h, pct = s.route.L > 0 ? (s.d / s.route.L) * 100 : 100, left = Math.max(0, s.route.L - s.d);
+    // 도착 시각은 항적의 마지막 보고 시각(리플레이 시계 기준)
+    const eta = Math.max(0, (s.times[s.times.length - 1] - simMs) / 3600e3);
+    KK.pos.textContent = `${st.from} → ${st.to} · ${st.sogKn ?? "—"} kn · ${h.la.toFixed(2)}°N ${h.lo.toFixed(2)}°E`;
     KK.bar.style.width = pct.toFixed(1) + "%";
-    KK.rest.textContent = `항로 ${pct.toFixed(0)}% · 남은 거리 ${Math.round(left).toLocaleString()} km · 도착까지 약 ${Math.round(eta)}시간`;
+    KK.rest.textContent = st.arrived || eta <= 0
+      ? `항로 100% · ${st.to} 도착`
+      : `항로 ${pct.toFixed(0)}% · 남은 거리 ${Math.round(left).toLocaleString()} km · 도착까지 약 ${Math.round(eta)}시간`;
     const b = shipEl.querySelector<HTMLButtonElement>("#see");
     if (b) { const on = follow === s; b.textContent = on ? "이 배를 따라가는 중" : "이 배로 초점 맞추기"; b.disabled = on; }
   }
@@ -789,9 +833,14 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     cancel(tt);
     tt = later(() => t.classList.remove("on"), 4200);
   }
-  let simRate = 600, lastRate = 600, simSec = (Q.has("t") ? Number(Q.get("t")) : 9) * 3600;
-  const T0 = Date.UTC(2026, 11, 15, 0, 0) - 9 * 3600e3, DOW = "일월화수목금토";
-  const kst = () => new Date(T0 + simSec * 1000 + 9 * 3600e3);
+  // 리플레이 시계(UTC ms). 서버에 붙으면 서버 시계·배속을 따르고, 메시지 사이는 화면이 같은 배속으로 이어 간다.
+  // 서버가 없으면 해만 돌도록 화면 혼자 간다(처음 시각은 ?t=시(KST), 기본 9시).
+  let simMs = Date.UTC(2026, 11, 15, 0, 0) - 9 * 3600e3 + (Q.has("t") ? Number(Q.get("t")) || 0 : 9) * 3600e3;
+  let localRate = 600, paused = false;
+  /** 서버가 마지막으로 알려 준 리플레이 시각과 그때의 performance.now(), 배속 */
+  let srv: { ms: number; at: number; rate: number } | null = null;
+  const DOW = "일월화수목금토";
+  const kst = () => new Date(simMs + 9 * 3600e3);
   function clockStr(short = false) {
     const d = kst(), hh = String(d.getUTCHours()).padStart(2, "0"), mm = String(d.getUTCMinutes()).padStart(2, "0");
     return short ? `${hh}:${mm}` : `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${DOW[d.getUTCDay()]}) ${hh}:${mm}`;
@@ -811,12 +860,12 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   }
   const HOME = () => { follow = null; updShip(); focusTo(HOME_N, HOME_ALT, 2); };
   const zoomBy = (f: number) => { fly = null; tAlt = Math.min(ALT_MAX, Math.max(ALT_MIN, tAlt * f)); };
-  function select(s: Lease, go = false) {
+  function select(s: Lease | null, go = false) {
     sel = s;
     STO.forEach((x) => { x.ring.visible = x === s; x.lab.e.classList.toggle("on", x === s); });
     renderFleet();
     renderShip();
-    if (go) { shipEl.classList.remove("mc"); follow = s; focusTo(s.h.n, Math.min(tAlt, 0.2)); updShip(); }
+    if (go && s) { shipEl.classList.remove("mc"); follow = s; focusTo(s.h.n, Math.min(tAlt, 0.2)); updShip(); }
   }
   $("zin").onclick = () => zoomBy(0.6);
   $("zout").onclick = () => zoomBy(1.65);
@@ -824,19 +873,45 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   fleetList.onclick = (e) => {
     const b = (e.target as Element).closest<HTMLElement>(".sc");
     const s = b && STO.find((x) => x.id === b.dataset.id);
-    if (s) select(s, true);
+    if (s) { autoSel = false; select(s, true); }
   };
   shipEl.onclick = (e) => {
     const id = (e.target as Element).id;
-    if (id === "see") { follow = sel; focusTo(sel.h.n, Math.min(tAlt, 0.2)); updShip(); }
+    if (id === "see" && sel) { follow = sel; focusTo(sel.h.n, Math.min(tAlt, 0.2)); updShip(); }
     if (id === "shipX") shipEl.classList.add("mc");
     if (id === "sub") toast("<b>청약</b>은 DB증권 계좌에서 진행돼요. (데모에서는 청약 화면으로 연결)");
   };
   const spd = $("spd");
-  function setRate(r: number) {
-    simRate = r;
-    if (r) lastRate = r;
+  /** 지금 화면이 도는 배속(일시정지면 0) */
+  const curRate = () => (paused ? 0 : srv ? srv.rate : localRate);
+  function hlRate() {
+    const r = curRate();
     for (const x of Array.from(spd.children) as HTMLElement[]) x.classList.toggle("on", Number(x.dataset.r) === r);
+  }
+  // 일시정지는 이 화면만 멈춘다(서버 리플레이는 계속 돈다). 배속은 서버 리플레이를 바꾸므로 POST /api/replay로 부탁하고,
+  // 서버가 거절하면(토큰 없음·다른 기계) 서버 배속 그대로 둔다.
+  let rateReq: AbortController | null = null;
+  function setRate(r: number) {
+    if (!r) { paused = true; hlRate(); return; }
+    paused = false;
+    if (net !== "on" || !srv) { localRate = r; hlRate(); return; }
+    if (srv.rate === r) { hlRate(); return; }
+    rateReq?.abort();
+    const ac = (rateReq = new AbortController());
+    const body: ReplayControlRequest = { speed: r };
+    fetch(apiUrl("/replay"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ac.signal })
+      .then(async (res) => {
+        if (disposed || ac.signal.aborted) return;
+        if (!res.ok) {
+          toast(res.status === 401 || res.status === 403
+            ? "<b>재생 속도</b>는 서버를 운영하는 쪽에서만 바꿀 수 있어요. 지금 속도로 계속 보여 드려요."
+            : "<b>재생 속도</b>를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+          return;
+        }
+        syncClock((await res.json()) as ReplayStatus);
+      })
+      .catch(() => { if (!ac.signal.aborted && !disposed) toast("<b>재생 속도</b>를 바꾸지 못했어요. 서버 연결을 확인해 주세요."); })
+      .finally(() => { if (rateReq === ac) rateReq = null; hlRate(); });
   }
   spd.onclick = (e) => {
     const b = (e.target as Element).closest<HTMLElement>("button");
@@ -896,7 +971,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     if (moved > 8) return;
     const s = shipAt(e.clientX, e.clientY);
     if (s) {
-      if (isLease(s)) select(s, true);
+      if (isLease(s)) { autoSel = false; select(s, true); }
       else { follow = s; focusTo(s.h.n, Math.min(tAlt, 0.22)); updShip(); }
       return;
     }
@@ -913,7 +988,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   listen(window, "keydown", (e) => {
     if (e.target instanceof Element && e.target.closest("input,button,a,textarea")) return;
     const k = e.key;
-    if (k === " ") { e.preventDefault(); setRate(simRate ? 0 : lastRate); }
+    if (k === " ") { e.preventDefault(); if (paused) { paused = false; hlRate(); } else setRate(0); }
     else if (k === "1") setRate(60);
     else if (k === "2") setRate(600);
     else if (k === "3") setRate(3600);
@@ -925,7 +1000,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
 
   // ---------- 해 ----------
   function sunAt() {
-    const d = new Date(T0 + simSec * 1000), h = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+    const d = new Date(simMs), h =d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
     const doy = (d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5;
     const dec = -23.44 * Math.cos(((2 * Math.PI) / 365) * (doy + 10));
     ll2v((12 - h) * 15, dec, 1, sunD);
@@ -936,11 +1011,20 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   const TOUR_GO: (() => void)[] = [
     () => { follow = null; focusTo(ll2v(124, 27), 1.5, 2.2); },
     () => { follow = null; focusTo(ll2v(129.05, 34.9), 0.2, 2.2); },
-    () => { select(STO[0]); follow = STO[0]; focusTo(STO[0].h.n, 0.2, 2.2); },
+    () => tourShip(0),
     () => { follow = null; focusTo(ll2v(122, 30.8), 0.3, 2.2); },
-    () => { select(STO[1]); follow = STO[1]; focusTo(STO[1].h.n, 0.2, 2.2); },
+    () => tourShip(1),
     HOME,
   ];
+  // 서버 배가 아직 없으면 그 배 대신 동아시아를 비춘다
+  function tourShip(i: number) {
+    const s = STO[i];
+    if (!s) { follow = null; focusTo(ll2v(124, 27), 1.2, 2.2); return; }
+    autoSel = false;
+    select(s);
+    follow = s;
+    focusTo(s.h.n, 0.2, 2.2);
+  }
   let ti = -1, tauto: number | undefined;
   const cap = $("cap");
   function tour(i: number) {
@@ -981,13 +1065,9 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   const clock = new THREE.Clock();
   let vOff = 0, uiT = 0, fpsN = 0, fpsT = 0, perfN = 0, perfAcc = 0, perfDone = false, cloudRot = 0;
   const north = new V3(), dir = new V3(), upv = new V3(), tgt = new V3(), fw = new V3(), rt = new V3(), M = new THREE.Matrix4(), CM = new THREE.Matrix4(), cq = new THREE.Quaternion(), cd = new V3(), cs = new V3();
-  function moveShip(s: Moving, dSim: number, lease: Lease | null) {
-    const r = s.route;
-    s.d += (s.kn * 1.852 * dSim) / 3600;
-    if (s.d >= r.L) { s.d = 0; if (lease) log(`${lease.name} ${lease.to} 도착 → 리플레이를 처음부터 다시 재생해요`); }
-    const h = at(r, s.d);
-    s.h = h;
-    const n = h.n;
+  /** 배를 항로 거리 s.d 자리에 놓고 뱃머리를 진행 방향으로 천천히 돌린다 */
+  function place(s: Moving) {
+    const h = at(s.route, s.d, s.h), n = h.n;
     fw.copy(h.t).addScaledVector(n, -h.t.dot(n)).normalize();
     if (s.fwd.lengthSq() < 0.5) s.fwd.copy(fw);
     else s.fwd.lerp(fw, 0.08).addScaledVector(n, -s.fwd.dot(n)).normalize();
@@ -1002,8 +1082,13 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   function tick() {
     if (disposed) return;
     raf = requestAnimationFrame(tick);
-    const dt = Math.min(clock.getDelta(), 0.1), T = clock.elapsedTime, dSim = dt * simRate;
-    simSec += dSim;
+    const dt = Math.min(clock.getDelta(), 0.1), T = clock.elapsedTime, rate = curRate(), dSim = dt * rate;
+    // 서버 시계를 따라가되, 메시지마다 튀지 않게 어긋남을 조금씩 줄인다. 크게 어긋나면(처음부터 다시 등) 바로 맞춘다
+    if (srv && !paused) {
+      const pred = srv.ms + (performance.now() - srv.at) * srv.rate, err = pred - simMs;
+      if (Math.abs(err) > Math.max(1800e3, srv.rate * 2000)) simMs = pred;
+      else simMs += dSim * 1000 + err * Math.min(1, dt * 3);
+    } else simMs += dSim * 1000;
     sunAt();
     sun.position.copy(sunD).multiplyScalar(10);
     wakeMat.uniforms.t.value = T;
@@ -1040,34 +1125,27 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     earthU.alt.value = camAlt;
     earthU.t.value = RM ? 0 : T;
     const sc = 0.024 * Math.pow(camAlt, 0.45);
-    for (const g of GH) { moveShip(g, dSim, null); g.holder.scale.setScalar(sc * 0.75); if (!RM) g.body.rotation.x = Math.sin(T * 1.3 + g.kn) * 0.07; }
+    for (const g of GH) {
+      g.d += (g.kn * 1.852 * dSim) / 3600;
+      if (g.d >= g.route.L) g.d = 0;
+      place(g);
+      g.holder.scale.setScalar(sc * 0.75);
+      if (!RM) g.body.rotation.x = Math.sin(T * 1.3 + g.kn) * 0.07;
+    }
     for (const s of STO) {
-      moveShip(s, dSim, s);
+      // 서버와 끊기면 마지막 위치에 세워 둔다(ECA 판정이 서버 몫이라 혼자 앞서 가지 않는다)
+      if (net === "on") s.d = distAt(s, simMs);
+      place(s);
       s.holder.scale.setScalar(sc);
       if (!RM) {
         s.body.rotation.x = Math.sin(T * 1.6 + s.seed) * 0.08;
         s.body.rotation.z = Math.sin(T * 1.1 + s.seed) * 0.04;
         s.body.position.y = Math.sin(T * 2.2 + s.seed) * 0.02;
       }
-      const h = s.h, ine = ZP.some((z) => inPoly([h.lo, h.la], z));
-      if (ine !== s.inEca) {
-        const first = s.inEca === null;
-        s.inEca = ine;
-        if (!first) {
-          toast(ine
-            ? `<b>${esc(s.name)}</b>가 ECA에 들어왔어요. 스크러버를 멈추고 저유황유로 바꿔요. 오늘 경제성 0× — 배당은 입금 기준이라 변화 없어요.`
-            : `<b>${esc(s.name)}</b>가 ECA를 벗어났어요. 스크러버 다시 가동 → 경제성 ${fmtCov(s.full)}`);
-          log(`${s.name} ${ine ? "ECA 진입 · 스크러버 정지" : "ECA 이탈 · 스크러버 가동"}`);
-        }
-        renderFleet();
-        if (s === sel) renderShip();
-      }
-      s.band.material.emissiveIntensity = s.inEca ? 0 : 0.35 + 0.25 * Math.sin(T * 4);
+      s.band.material.emissiveIntensity = s.st.inEca ? 0 : 0.35 + 0.25 * Math.sin(T * 4);
       const u = s.rib.material.uniforms;
       u.uHead.value = s.d;
       u.uW.value = camAlt * 0.0034;
-      const html = `${esc(s.name)} <span class="pill" style="background:${covHex(curCov(s))}">${fmtCov(curCov(s))}</span>`;
-      if (html !== s.labHtml) { s.lab.e.innerHTML = html; s.labHtml = html; s.lab.w = 0; }
     }
     ringMat.opacity = 0.55 + 0.35 * Math.sin(T * 3);
     // 구름: 천천히 돌고, 초점 근처·가까이 보기에선 작아져 비킨다
@@ -1089,7 +1167,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       w.body.position.y = s * 0.32 - 0.2;
       w.body.rotation.z = Math.cos(p) * 0.3;
       for (let j = 0; j < 5; j++) {
-        const n = STO.length * PUFF + i * 5 + j, k = ((RM ? 0 : T * 1.4) + j / 5) % 1, on = s > 0.75 ? 1 : 0;
+        const n = MAX_LEASE * PUFF + i * 5 + j, k = ((RM ? 0 : T * 1.4) + j / 5) % 1, on = s > 0.75 ? 1 : 0;
         _p.set(0.25 + (j - 2) * 0.04 * k, 0.3 + k * 0.9, (j % 2 ? 1 : -1) * k * 0.12).applyMatrix4(w.body.matrixWorld);
         smoke.pos.setXYZ(n, _p.x, _p.y, _p.z);
         smoke.a.setX(n, on * (1 - k) * 0.9);
@@ -1101,7 +1179,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
         const k = ((RM ? 0 : T * 0.5) + i / PUFF) % 1, j = si * PUFF + i;
         _p.set(-0.4 - k * 0.5, 0.55 + k * 0.5, Math.sin(k * 6 + s.seed) * 0.04).applyMatrix4(s.body.matrixWorld);
         smoke.pos.setXYZ(j, _p.x, _p.y, _p.z);
-        smoke.a.setX(j, s.inEca ? 0 : 0.85 * (1 - k) * (1 - dark(s.h.n) * 0.5));
+        smoke.a.setX(j, s.st.inEca ? 0 : 0.85 * (1 - k) * (1 - dark(s.h.n) * 0.5));
         smoke.sz.setX(j, (0.12 + k * 0.3) * sc);
       }
     });
@@ -1173,13 +1251,122 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       if (now - fpsT > 500) { fpsEl.textContent = `${Math.round((fpsN * 1000) / (now - fpsT))} fps · ${renderer.info.render.calls} draw · 나무 ${treeN}`; fpsN = 0; fpsT = now; }
     }
   }
+
+  // ---------- 서버: 구역(REST 한 번) · 선박(WS) · 항적(REST, 배마다 한 번) ----------
+  const ac = new AbortController();
+  const lastSt = new Map<string, ShipState>(), loading = new Set<string>(), trackFail = new Map<string, number>();
+  let ws: WebSocket | null = null, wsTry = 0, lastSrvMs = -Infinity;
+
+  function syncClock(r: ReplayStatus) {
+    const ms = Date.parse(r.now);
+    if (!Number.isFinite(ms)) return;
+    if (ms < lastSrvMs - 60e3) log("리플레이를 처음부터 다시 재생해요");
+    lastSrvMs = ms;
+    // 처음 붙을 때는 화면 시계를 서버 시각으로 바로 맞춘다(일지 시각·해가 화면 혼자 가던 시각에 머물지 않게)
+    if (!srv) simMs = ms;
+    srv = { ms, at: performance.now(), rate: r.ended ? 0 : r.speed };
+    hlRate();
+  }
+  /** 서버 상태를 배에 넣고, 바뀐 것을 알린다. 패널을 다시 그려야 하면 true */
+  function applyState(s: Lease, st: ShipState, first: boolean) {
+    const prev = s.st;
+    s.st = st;
+    if (!first && prev.inEca !== st.inEca) {
+      toast(st.inEca
+        ? `<b>${esc(st.name)}</b>가 ECA에 들어왔어요. 스크러버를 멈추고 저유황유로 바꿔요. 오늘 경제성 0× — 배당은 입금 기준이라 변화 없어요.`
+        : `<b>${esc(st.name)}</b>가 ECA를 벗어났어요. 스크러버 다시 가동 → 경제성 ${fmtCov(st.coverage)}`);
+      log(`${st.name} ${st.inEca ? "ECA 진입 · 스크러버 정지" : "ECA 이탈 · 스크러버 가동"}`);
+    }
+    if (!first && !prev.arrived && st.arrived) log(`${st.name} ${st.to} 도착`);
+    const html = `${esc(st.name)} <span class="pill" style="background:${BAND_HEX[st.band]}">${fmtCov(st.coverage)}</span>`;
+    if (html !== s.labHtml) { s.lab.e.innerHTML = html; s.labHtml = html; s.lab.w = 0; }
+    const key = (x: ShipState) => [x.inEca, x.coverage, x.band, x.name, x.code, x.imo, x.from, x.to].join("|");
+    return first || key(prev) !== key(st);
+  }
+  function onShips(ships: ShipState[]) {
+    let dirty = false;
+    for (const st of ships) {
+      lastSt.set(st.id, st);
+      const s = STO.find((x) => x.id === st.id);
+      if (s) dirty = applyState(s, st, false) || dirty;
+      else ensureLease(st.id);
+    }
+    if (dirty) { renderFleet(); renderShip(); }
+  }
+  // 처음 보는 배는 전체 항적을 받아 만든다. 실패하면 5초 뒤 다음 메시지에서 다시
+  function ensureLease(id: string) {
+    if (loading.has(id) || STO.length >= MAX_LEASE || performance.now() - (trackFail.get(id) ?? -1e9) < 5000) return;
+    loading.add(id);
+    getJson<ShipTrackResponse>(`/ships/${encodeURIComponent(id)}/track?range=all`, ac.signal)
+      .then((tr) => {
+        const st = lastSt.get(id);
+        if (disposed || !st || STO.some((x) => x.id === id)) return;
+        const s = mkLease(st, tr);
+        s.lab = addL("", "sh", null, s, 0);
+        applyState(s, st, true);
+        STO.push(s);
+        STO.sort((a, b) => a.id.localeCompare(b.id));
+        SHIPS = [...GH, ...STO];
+        select(autoSel ? STO[0] : sel);
+      })
+      .catch(() => { if (!disposed) trackFail.set(id, performance.now()); })
+      .finally(() => loading.delete(id));
+  }
+  function setNet(n: typeof net) {
+    if (n === net) return;
+    net = n;
+    if (n !== "on" && n !== "idle") {
+      // 끊기면 배는 세워 두고, 해와 시계는 마지막 배속으로 화면 혼자 돈다
+      if (srv) localRate = srv.rate || localRate;
+      srv = null;
+      log(n === "nodata" ? "서버가 리플레이를 읽지 못함 · 다시 연결하는 중" : "서버 연결 끊김 · 다시 연결하는 중");
+    }
+    renderFleet();
+    hlRate();
+  }
+  function connect() {
+    if (disposed) return;
+    let w: WebSocket;
+    try {
+      w = new WebSocket(wsUrl());
+    } catch {
+      setNet("off");
+      later(connect, 15000);
+      return;
+    }
+    ws = w;
+    w.onmessage = (e) => {
+      if (ws !== w || disposed) return;
+      let m: WsServerMessage;
+      try { m = JSON.parse(String(e.data)) as WsServerMessage; } catch { return; }
+      if ((m.type !== "snapshot" && m.type !== "ships") || !Array.isArray(m.ships)) return;
+      const first = net !== "on";
+      wsTry = 0;
+      syncClock(m.replay);
+      setNet("on");
+      onShips(m.ships);
+      if (first) log(`AIS 리플레이 연결 · 선박 ${m.ships.length}척 추적 중`);
+    };
+    w.onclose = (e) => {
+      if (ws !== w || disposed) return;
+      ws = null;
+      setNet(e.code === 1011 ? "nodata" : "off");
+      later(connect, Math.min(15000, 1000 * 2 ** wsTry++));
+    };
+  }
+
   if (MOB) shipEl.classList.add("mc");
-  select(STO[0]);
-  for (const s of STO) s.inEca = ZP.some((z) => inPoly([s.h.lo, s.h.la], z));
   renderFleet();
   renderShip();
+  hlRate();
   tick();
-  log("AIS 리플레이 시작 · 선박 2척 추적 중");
+  log("AIS 리플레이 서버에 연결하는 중");
+  connect();
+  // 구역은 서버 값을 쓰고, 4초 안에 못 받으면 같은 모양의 내장 구역을 그린다
+  const zoneWait = later(() => buildZones(FALLBACK_ZONES), 4000);
+  getJson<ZonesResponse>("/zones", ac.signal)
+    .then((fc) => { cancel(zoneWait); const z = zonesFromGeoJson(fc); buildZones(z.length ? z : FALLBACK_ZONES); })
+    .catch(() => { cancel(zoneWait); buildZones(FALLBACK_ZONES); });
   const load = $("load");
   buildLand()
     .then(() => {
@@ -1198,6 +1385,16 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   return () => {
     disposed = true;
     window.__voyageReady = false;
+    ac.abort();
+    rateReq?.abort();
+    if (ws) {
+      const w = ws;
+      ws = null;
+      w.onmessage = w.onclose = null;
+      // 붙는 중에 닫으면 브라우저가 경고를 찍으므로, 붙자마자 닫는다
+      if (w.readyState === WebSocket.CONNECTING) w.onopen = () => w.close();
+      else w.close();
+    }
     cancelAnimationFrame(raf);
     timers.forEach((id) => clearTimeout(id));
     timers.clear();
