@@ -15,12 +15,18 @@
 // 예: LEASE_INIT=1 LEASE_INVESTORS=<지갑> anchor migrate --provider.cluster devnet
 //     로컬: LEASE_INIT=1 LEASE_USDC_MINT=<시험 민트> anchor migrate --provider.cluster localnet
 import type * as anchor from "@anchor-lang/core";
+import { utils } from "@anchor-lang/core";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
-import { PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
+import {
+  PublicKey,
+  Transaction,
+  TransactionExpiredBlockheightExceededError,
+  type TransactionInstruction,
+} from "@solana/web3.js";
 
 import * as sdk from "../packages/client/dist/index.js";
 
@@ -56,9 +62,48 @@ function usdcToBaseUnits(name: string, fallback: string): bigint {
 
 const formatUsdc = (units: bigint) => `${units / 1_000_000n}.${(units % 1_000_000n).toString().padStart(6, "0")} USDC`;
 
+const SEND_ATTEMPTS = 4; // 처음 한 번 + 새 블록해시로 다시 보내기 최대 3번
+
+/** 블록해시가 RPC 노드에 아직 없거나 만료돼 거래가 들어가지 않은 오류. 새 블록해시로 다시 보내도 된다. */
+function isStaleBlockhash(e: unknown): boolean {
+  if (e instanceof TransactionExpiredBlockheightExceededError) return true;
+  const text = `${e instanceof Error ? e.message : String(e)} ${JSON.stringify((e as { logs?: unknown })?.logs ?? "")}`;
+  return /Blockhash not found|block height exceeded/i.test(text);
+}
+
+/**
+ * 거래 하나를 confirmed까지 보낸다. anchor migrate의 provider는 preflightCommitment가 processed라
+ * provider.sendAndConfirm은 processed 블록해시로 거래를 만든다. devnet 공용 RPC는 여러 노드라 시뮬레이션하는
+ * 노드가 그 블록해시를 아직 모를 수 있다("Blockhash not found"). 그래서 confirmed 블록해시를 직접 넣고
+ * 시뮬레이션·확인도 confirmed로 한다. 블록해시 오류면 앞 거래가 이미 들어갔는지 서명 상태로 먼저 보고,
+ * 안 들어갔을 때만 새 블록해시로 다시 보낸다.
+ */
 async function send(provider: anchor.AnchorProvider, ixs: TransactionInstruction[], label: string): Promise<void> {
-  const sig = await provider.sendAndConfirm(new Transaction().add(...ixs), [], { commitment: "confirmed" });
-  console.log(`  ${label}: ${sig}`);
+  const { connection, wallet } = provider;
+  for (let attempt = 1; ; attempt++) {
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+    const tx = new Transaction({ feePayer: wallet.publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
+    const signed = await wallet.signTransaction(tx);
+    const sig = utils.bytes.bs58.encode(signed.signature!);
+    try {
+      await connection.sendRawTransaction(signed.serialize(), { preflightCommitment: "confirmed" });
+      const { value } = await connection.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, "confirmed");
+      if (value.err) throw new Error(`${label} 거래가 실패했다(${sig}): ${JSON.stringify(value.err)}`);
+      console.log(`  ${label}: ${sig}`);
+      return;
+    } catch (e) {
+      if (!isStaleBlockhash(e)) throw e;
+      const { value: status } = await connection.getSignatureStatus(sig, { searchTransactionHistory: true });
+      if (status && !status.err && (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")) {
+        console.log(`  ${label}: ${sig} (블록해시 오류 뒤 서명 상태로 확인됨)`);
+        return;
+      }
+      if (attempt >= SEND_ATTEMPTS) {
+        throw new Error(`${label}: 블록해시 오류로 ${attempt}번 보냈지만 들어가지 않았다(마지막 서명 ${sig}): ${e instanceof Error ? e.message : e}`);
+      }
+      console.log(`  ${label}: 블록해시 오류, 새 블록해시로 다시 보낸다(${attempt}/${SEND_ATTEMPTS - 1})`);
+    }
+  }
 }
 
 async function run(provider: anchor.AnchorProvider): Promise<void> {
