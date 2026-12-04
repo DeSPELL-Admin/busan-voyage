@@ -86,11 +86,11 @@ export interface LeaseSnapshot {
   reserve: ReserveInfo | null;
 }
 
-/** 지갑 어댑터에서 받은 서명 수단. 키는 지갑 안에 있고 화면은 서명만 부탁한다. */
+/** 지갑 어댑터에서 받은 서명 수단. 키는 지갑 안에 있고 화면은 서명만 부탁한다(보내기는 우리 RPC로, lib/solana/send.ts). */
 export interface TxSigner {
   publicKey: PublicKey;
+  /** 없는 지갑은 거래를 보낼 수 없다(지갑이 망을 고르게 두지 않는다) */
   signTransaction?: <T extends Transaction | VersionedTransaction>(tx: T) => Promise<T>;
-  sendTransaction: (tx: Transaction, connection: import("@solana/web3.js").Connection) => Promise<string>;
 }
 
 export interface TxResult {

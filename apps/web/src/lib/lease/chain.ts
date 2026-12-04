@@ -27,6 +27,8 @@ import type { LeaseSnapshot, LeaseSource, RoundInfo, TxSigner } from "./types";
 
 const COMMITMENT = "confirmed" as const;
 const DAY_SECS = 86_400;
+/** 빠진 거래 링크를 같은 상태에서 다시 찾는 횟수(읽기마다 한 번) */
+const MAX_HISTORY_RETRIES = 3;
 
 /** 거래 기록(탐색기 링크). 상태가 바뀔 때만 다시 찾는다. */
 interface History {
@@ -34,6 +36,9 @@ interface History {
   key: string;
   /** claims를 찾은 지갑. 다른 지갑 화면에는 쓰지 않는다 */
   owner: string | null;
+  /** 빠진 링크를 다시 찾는 중인 상태 key와 그 횟수. 몇 번 뒤에는 그 상태에서 그만 찾는다 */
+  retryKey?: string;
+  retries?: number;
   deposit: Map<number, string>;
   /** claim 거래와 그때 받아 간 회차 수(DividendClaimed 이벤트), 오래된 것부터 */
   claims: { sig: string; through: number }[];
@@ -80,12 +85,12 @@ export function createChainSource(connection: Connection, leaseAddress: string):
 
   async function usdcBalance(lease: LeaseAssetState, owner: PublicKey): Promise<bigint> {
     const ata = getAssociatedTokenAddress(lease.usdcMint, owner, TOKEN_PROGRAM_ID);
-    try {
-      const b = await connection.getTokenAccountBalance(ata, COMMITMENT);
-      return BigInt(b.value.amount);
-    } catch {
-      return 0n; // 계좌가 아직 없다
-    }
+    // 계좌가 없을 때만 0. RPC 오류는 그대로 던져 「잔액 부족」으로 보이지 않게 한다
+    const info = await connection.getAccountInfo(ata, COMMITMENT);
+    if (!info) return 0n;
+    if (!info.owner.equals(TOKEN_PROGRAM_ID) || info.data.length < 72) throw new Error("USDC 계좌 모양이 예상과 달라요.");
+    // SPL Token 계좌: mint 32 · owner 32 · amount u64(LE). 브라우저에는 전역 Buffer가 없어 DataView로 읽는다
+    return new DataView(info.data.buffer, info.data.byteOffset, info.data.byteLength).getBigUint64(64, true);
   }
 
   async function sigsOf(address: PublicKey, limit = 50) {
@@ -135,7 +140,11 @@ export function createChainSource(connection: Connection, leaseAddress: string):
       rounds.every((r) => deposit.has(r.round)) &&
       (lease.totalReserveReleased === 0n || release !== undefined) &&
       (!record || record.totalClaimed === 0n || claims.length > 0);
-    history = { key: complete ? key : "", owner, deposit, claims, release };
+    // 빠진 링크가 있으면(색인이 늦음) 다음 읽기에 다시 찾되, 같은 상태에서 MAX_HISTORY_RETRIES번 뒤에는 그만 찾는다
+    // (해제 거래가 최근 기록 밖으로 밀려난 경우 6초마다 거래 수십 건을 다시 읽지 않게)
+    const retries = complete ? 0 : prev?.retryKey === key ? (prev.retries ?? 0) + 1 : 1;
+    const giveUp = retries >= MAX_HISTORY_RETRIES;
+    history = { key: complete || giveUp ? key : "", owner, deposit, claims, release, retryKey: key, retries };
   }
 
   async function load(owner: PublicKey | null): Promise<LeaseSnapshot> {

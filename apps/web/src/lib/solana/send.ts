@@ -1,8 +1,8 @@
 // 지갑으로 거래에 서명받아 보내고 확정까지 기다린다. 키는 지갑 안에 있고, 이 모듈은 서명을 부탁만 한다.
-import { IDL } from "@busan-voyage/client";
 import { type Connection, SendTransactionError, type Transaction } from "@solana/web3.js";
 import type { TxSigner } from "../lease/types";
 import { MAINNET_GENESIS_HASH, solanaConfigError } from "./config";
+import { describeLogs, describeProgramFailure } from "./program-errors";
 
 const genesisChecked = new Map<string, Promise<void>>();
 
@@ -38,47 +38,14 @@ export async function signAndSend(connection: Connection, signer: TxSigner, tx: 
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
   tx.recentBlockhash = blockhash;
   tx.feePayer = signer.publicKey;
-  let signature: string;
-  if (signer.signTransaction) {
-    // 서명만 받고 보내기는 우리 RPC로 한다. 지갑이 로컬 validator 망을 몰라도 된다.
-    const signed = await signer.signTransaction(tx);
-    signature = await connection.sendRawTransaction(signed.serialize(), { preflightCommitment: "confirmed" });
-  } else {
-    signature = await signer.sendTransaction(tx, connection);
-  }
+  // 서명만 받고 보내기는 우리 RPC로 한다(위에서 메인넷이 아님을 확인한 그 RPC). 지갑이 망을 고르게 두지 않는다:
+  // 지갑 어댑터의 sendTransaction은 RPC 주소 글자로 망을 짐작해, devnet 글자가 없는 맞춤 RPC면 메인넷으로 부탁한다.
+  if (!signer.signTransaction) throw new Error("이 지갑은 서명만 하는 방식(signTransaction)을 지원하지 않아 쓸 수 없어요.");
+  const signed = await signer.signTransaction(tx);
+  const signature = await connection.sendRawTransaction(signed.serialize(), { preflightCommitment: "confirmed" });
   const res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
   if (res.value.err) throw new TxFailedError(signature, res.value.err);
   return signature;
-}
-
-/** lease_monitor 오류 코드(programs/lease_monitor/src/error.rs)와 자주 나는 체인 오류를 사람 말로 */
-const PROGRAM_ERRORS: Record<string, string> = {
-  SubscriptionClosed: "청약이 마감됐어요. 첫 리스료 회차가 기록된 뒤에는 살 수 없어요.",
-  ExceedsMaxSupply: "남은 모집 수량보다 많아요.",
-  ZeroAmount: "1개 이상 사야 해요.",
-  NothingToClaim: "지금 받을 배당이 없어요.",
-  ReleaseConditionNotMet: "아직 해제 조건(연속 정상 입금)을 채우지 못했어요.",
-  NothingToRelease: "보관 중인 금액이 없어요.",
-  AccountNotInitialized: "필요한 계좌가 없어요. 투자자 등록과 USDC 계좌를 확인해 주세요.",
-};
-
-export function describeLogs(logs: readonly string[]): string | null {
-  for (const l of logs) {
-    const code = /Error Code: (\w+)/.exec(l)?.[1];
-    if (code && PROGRAM_ERRORS[code]) return PROGRAM_ERRORS[code];
-  }
-  if (logs.some((l) => /insufficient funds/i.test(l))) return "USDC 잔액이 모자라요.";
-  const line = logs.find((l) => /Error Message:|custom program error/i.test(l));
-  return line ? `체인이 거래를 거절했어요: ${line.replace(/^Program log: /, "")}` : null;
-}
-
-/** 확정 결과의 {InstructionError:[i,{Custom:n}]}에서 lease_monitor 오류 이름을 찾는다 */
-export function programErrorName(detail: unknown): string | null {
-  const ie = (detail as { InstructionError?: unknown } | null)?.InstructionError;
-  if (!Array.isArray(ie)) return null;
-  const custom = (ie[1] as { Custom?: unknown } | null)?.Custom;
-  if (typeof custom !== "number") return null;
-  return IDL.errors.find((e) => e.code === custom)?.name ?? null;
 }
 
 /** 사람이 읽을 오류 한 줄 */
@@ -90,10 +57,7 @@ export function describeTxError(e: unknown): string {
     return "지갑에서 서명을 취소했어요.";
   }
   if (/WalletNotConnectedError/.test(name)) return "지갑을 먼저 연결해 주세요.";
-  if (e instanceof TxFailedError) {
-    const code = programErrorName(e.detail);
-    return (code && PROGRAM_ERRORS[code]) ?? `체인에서 거래가 실패했어요${code ? `(${code})` : ""}.`;
-  }
+  if (e instanceof TxFailedError) return describeProgramFailure(e.detail);
   if (e instanceof SendTransactionError) {
     return describeLogs(e.logs ?? []) ?? "체인이 거래를 거절했어요.";
   }

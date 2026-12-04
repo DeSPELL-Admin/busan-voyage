@@ -36,7 +36,7 @@ export function useLease(): LeaseCtx {
 
 export function LeaseProvider({ children }: { children: ReactNode }) {
   const { connection } = useConnection();
-  const { publicKey, signTransaction, sendTransaction } = useWallet();
+  const { publicKey, signTransaction } = useWallet();
   const source = useMemo(() => createLeaseSource(connection), [connection]);
   // 어느 지갑으로 읽은 상태인지 같이 둔다. 지갑이 바뀌면 다시 읽을 때까지 옛 지갑 값을 보이지 않는다.
   const [loaded, setLoaded] = useState<{ owner: string | null; snap: LeaseSnapshot } | null>(null);
@@ -87,7 +87,7 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
       setPending(key);
       setLast(null);
       try {
-        const res = await run(source, { publicKey, signTransaction, sendTransaction });
+        const res = await run(source, { publicKey, signTransaction });
         setLast({ owner: who, result: { key, ok: true, signature: res.signature } });
         await refresh();
         return res;
@@ -99,7 +99,7 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
         setPending(null);
       }
     },
-    [publicKey, signTransaction, sendTransaction, source, refresh],
+    [publicKey, signTransaction, source, refresh],
   );
 
   const snap = loaded && loaded.owner === owner ? loaded.snap : null;
