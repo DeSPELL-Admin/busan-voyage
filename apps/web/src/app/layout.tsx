@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Gowun_Dodum, Jua, Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
+import { Providers } from "@/components/investor/Providers";
 import "./globals.css";
 
 const sans = Noto_Sans_KR({
@@ -35,7 +36,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${sans.variable} ${serif.variable} ${jua.variable} ${gowun.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* 지갑·리스 상태·알림 모달. 지도 화면에서도 ECA 알림이 떠야 해서 루트에 둔다 */}
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

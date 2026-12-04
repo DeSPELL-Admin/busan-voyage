@@ -19,6 +19,11 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },
   turbopack: {
+    // @anchor-lang/core(DES-868 SDK가 씀)의 NodeWallet이 require("fs")를 품고 있어 브라우저 번들에서는 빈 모듈로 바꾼다.
+    // 그 코드는 서버 지갑 파일을 읽을 때만 불리고 화면에서는 불리지 않는다(Next 16 업그레이드 문서 「Resolve alias fallback」).
+    resolveAlias: {
+      fs: { browser: "./src/shims/empty.ts" },
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
