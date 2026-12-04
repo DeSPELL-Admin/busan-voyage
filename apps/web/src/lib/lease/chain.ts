@@ -30,7 +30,10 @@ const DAY_SECS = 86_400;
 
 /** 거래 기록(탐색기 링크). 상태가 바뀔 때만 다시 찾는다. */
 interface History {
+  /** 다시 찾을지 가르는 값. 빠진 링크가 있으면(RPC 색인이 늦음) 비워 두어 다음 읽기에 또 찾는다 */
   key: string;
+  /** claims를 찾은 지갑. 다른 지갑 화면에는 쓰지 않는다 */
+  owner: string | null;
   deposit: Map<number, string>;
   /** claim 거래와 그때 받아 간 회차 수(DividendClaimed 이벤트), 오래된 것부터 */
   claims: { sig: string; through: number }[];
@@ -90,7 +93,13 @@ export function createChainSource(connection: Connection, leaseAddress: string):
   }
 
   /** 회차 입금·내 claim·Reserve 해제 거래를 찾는다. 실패해도 화면은 링크 없이 돈다. */
-  async function loadHistory(lease: LeaseAssetState, rounds: PaymentRoundState[], record: InvestorRecordState | null, key: string) {
+  async function loadHistory(
+    lease: LeaseAssetState,
+    rounds: PaymentRoundState[],
+    record: InvestorRecordState | null,
+    owner: string | null,
+    key: string,
+  ) {
     const prev = history;
     const deposit = new Map(prev?.deposit ?? []);
     for (const r of rounds) {
@@ -100,7 +109,8 @@ export function createChainSource(connection: Connection, leaseAddress: string):
       const first = sigs.filter((s) => !s.err).at(-1);
       if (first) deposit.set(r.round, first.signature);
     }
-    let claims = prev?.claims ?? [];
+    // 내 claim은 이 지갑 것만. 지갑이 바뀌었거나 등록 기록이 없으면 비운다
+    let claims: History["claims"] = prev && prev.owner === owner && record ? prev.claims : [];
     if (record) {
       const sigs = (await sigsOf(record.address)).filter((s) => !s.err).reverse();
       const txs = sigs.length ? await connection.getTransactions(sigs.map((s) => s.signature), { commitment: COMMITMENT, maxSupportedTransactionVersion: 0 }) : [];
@@ -121,7 +131,11 @@ export function createChainSource(connection: Connection, leaseAddress: string):
       const hit = txs.findIndex((tx) => eventsOf(tx?.meta?.logMessages).some((e) => e.name === "reserveReleased"));
       if (hit >= 0) release = sigs[hit]!.signature;
     }
-    history = { key, deposit, claims, release };
+    const complete =
+      rounds.every((r) => deposit.has(r.round)) &&
+      (lease.totalReserveReleased === 0n || release !== undefined) &&
+      (!record || record.totalClaimed === 0n || claims.length > 0);
+    history = { key: complete ? key : "", owner, deposit, claims, release };
   }
 
   async function load(owner: PublicKey | null): Promise<LeaseSnapshot> {
@@ -133,15 +147,18 @@ export function createChainSource(connection: Connection, leaseAddress: string):
     ]);
 
     // 거래 기록은 상태가 바뀐 때만 다시 찾고, 그동안은 옛 기록으로 그린다
-    const key = `${owner?.toBase58() ?? "-"}:${lease.nextRound}:${record?.totalClaimed ?? "-"}:${lease.totalReserveReleased}`;
+    const ownerStr = owner?.toBase58() ?? null;
+    const key = `${ownerStr ?? "-"}:${lease.nextRound}:${record?.totalClaimed ?? "-"}:${lease.totalReserveReleased}`;
     if (history?.key !== key && !historyJob) {
-      historyJob = loadHistory(lease, rounds, record, key)
+      historyJob = loadHistory(lease, rounds, record, ownerStr, key)
         .catch(() => {})
         .finally(() => {
           historyJob = null;
         });
     }
     const h = history;
+    // 다른 지갑으로 찾은 claim 기록은 쓰지 않는다(지갑을 바꾼 바로 뒤, 새 기록을 찾는 동안)
+    const myClaims = h && h.owner === ownerStr ? h.claims : [];
 
     const mine = record?.tokens ?? 0n;
     const sold = lease.tokensSold;
@@ -156,7 +173,7 @@ export function createChainSource(connection: Connection, leaseAddress: string):
       myReserved: share(r.toReserve, mine, sold),
       claimed: !!record && r.round < record.claimedThroughRound,
       depositTx: h?.deposit.get(r.round),
-      claimTx: h?.claims.find((c) => c.through > r.round)?.sig,
+      claimTx: record && r.round < record.claimedThroughRound ? myClaims.find((c) => c.through > r.round)?.sig : undefined,
     }));
     if (lease.nextRound < lease.totalRounds) {
       roundInfos.push({

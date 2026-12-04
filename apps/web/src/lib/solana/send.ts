@@ -1,7 +1,8 @@
 // 지갑으로 거래에 서명받아 보내고 확정까지 기다린다. 키는 지갑 안에 있고, 이 모듈은 서명을 부탁만 한다.
+import { IDL } from "@busan-voyage/client";
 import { type Connection, SendTransactionError, type Transaction } from "@solana/web3.js";
 import type { TxSigner } from "../lease/types";
-import { MAINNET_GENESIS_HASH } from "./config";
+import { MAINNET_GENESIS_HASH, solanaConfigError } from "./config";
 
 const genesisChecked = new Map<string, Promise<void>>();
 
@@ -20,16 +21,19 @@ export function assertNotMainnet(connection: Connection): Promise<void> {
 }
 
 export class TxFailedError extends Error {
+  readonly detail: unknown;
   constructor(
     public readonly signature: string,
     detail: unknown,
   ) {
     super(`거래가 체인에서 실패했어요: ${JSON.stringify(detail)}`);
     this.name = "TxFailedError";
+    this.detail = detail;
   }
 }
 
 export async function signAndSend(connection: Connection, signer: TxSigner, tx: Transaction): Promise<string> {
+  if (solanaConfigError) throw new Error(`솔라나 설정이 잘못돼 거래를 보내지 않아요: ${solanaConfigError}`);
   await assertNotMainnet(connection);
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
   tx.recentBlockhash = blockhash;
@@ -68,6 +72,15 @@ export function describeLogs(logs: readonly string[]): string | null {
   return line ? `체인이 거래를 거절했어요: ${line.replace(/^Program log: /, "")}` : null;
 }
 
+/** 확정 결과의 {InstructionError:[i,{Custom:n}]}에서 lease_monitor 오류 이름을 찾는다 */
+export function programErrorName(detail: unknown): string | null {
+  const ie = (detail as { InstructionError?: unknown } | null)?.InstructionError;
+  if (!Array.isArray(ie)) return null;
+  const custom = (ie[1] as { Custom?: unknown } | null)?.Custom;
+  if (typeof custom !== "number") return null;
+  return IDL.errors.find((e) => e.code === custom)?.name ?? null;
+}
+
 /** 사람이 읽을 오류 한 줄 */
 export function describeTxError(e: unknown): string {
   if (!(e instanceof Error)) return "알 수 없는 오류가 났어요.";
@@ -77,6 +90,10 @@ export function describeTxError(e: unknown): string {
     return "지갑에서 서명을 취소했어요.";
   }
   if (/WalletNotConnectedError/.test(name)) return "지갑을 먼저 연결해 주세요.";
+  if (e instanceof TxFailedError) {
+    const code = programErrorName(e.detail);
+    return (code && PROGRAM_ERRORS[code]) ?? `체인에서 거래가 실패했어요${code ? `(${code})` : ""}.`;
+  }
   if (e instanceof SendTransactionError) {
     return describeLogs(e.logs ?? []) ?? "체인이 거래를 거절했어요.";
   }

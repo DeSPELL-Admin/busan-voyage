@@ -5,6 +5,7 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createLeaseSource } from "@/lib/lease";
 import type { LeaseSnapshot, LeaseSource, TxResult, TxSigner } from "@/lib/lease/types";
+import { solanaConfigError } from "@/lib/solana/config";
 import { describeTxError } from "@/lib/solana/send";
 
 const POLL_MS = 6000;
@@ -49,6 +50,7 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   const busy = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (solanaConfigError) return; // 설정이 틀리면 읽지도 보내지도 않는다(아래 loadError로 보인다)
     const id = ++reqId.current;
     try {
       const s = await source.load(publicKey ?? null);
@@ -103,7 +105,10 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   const snap = loaded && loaded.owner === owner ? loaded.snap : null;
   const lastForOwner = last && last.owner === owner ? last.result : null;
   const value = useMemo<LeaseCtx>(
-    () => ({ source, snap, loading: snap === null && loadError === null, loadError, refresh, pending, last: lastForOwner, act }),
+    () => {
+      const err = solanaConfigError ? `솔라나 설정이 잘못됐어요: ${solanaConfigError}` : loadError;
+      return { source, snap, loading: snap === null && err === null, loadError: err, refresh, pending, last: lastForOwner, act };
+    },
     [source, snap, loadError, refresh, pending, lastForOwner, act],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -29,10 +29,23 @@ export function readSolanaConfig(env: { cluster?: string; rpcUrl?: string }): So
   return { cluster, rpcUrl };
 }
 
-export const solanaConfig: SolanaConfig = readSolanaConfig({
-  cluster: process.env.NEXT_PUBLIC_SOLANA_CLUSTER,
-  rpcUrl: process.env.NEXT_PUBLIC_SOLANA_RPC_URL,
-});
+function loadSolanaConfig(): { config: SolanaConfig; error: string | null } {
+  try {
+    return {
+      config: readSolanaConfig({ cluster: process.env.NEXT_PUBLIC_SOLANA_CLUSTER, rpcUrl: process.env.NEXT_PUBLIC_SOLANA_RPC_URL }),
+      error: null,
+    };
+  } catch (e) {
+    // 루트 레이아웃이 이 모듈을 읽으므로 여기서 던지면 지도까지 죽는다. 투자자 화면만 막는다
+    return { config: { cluster: "devnet", rpcUrl: DEFAULT_RPC.devnet }, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+const loadedConfig = loadSolanaConfig();
+/** 설정이 틀렸으면 devnet 기본값으로 읽기만 하고, 거래는 solanaConfigError로 막는다 */
+export const solanaConfig: SolanaConfig = loadedConfig.config;
+/** 솔라나 환경변수가 틀렸을 때 그 까닭(투자자 화면에 보이고 거래를 막는다) */
+export const solanaConfigError: string | null = loadedConfig.error;
 
 export const clusterLabel = (c: Cluster) => (c === "devnet" ? "devnet" : "로컬");
 

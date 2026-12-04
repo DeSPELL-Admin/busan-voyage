@@ -70,11 +70,17 @@ export function SubscribeView() {
             : input.trim() === ""
               ? "투자할 금액을 넣어 주세요."
               : krw === null
-                ? "금액은 10억 원 이하 숫자로 넣어 주세요."
+                ? parsed === null
+                  ? parseAmount(input) !== null
+                    ? "원 단위 정수로 넣어 주세요(소수는 안 돼요)."
+                    : "금액은 숫자로 넣어 주세요."
+                  : parsed === 0n
+                    ? "0원보다 큰 금액을 넣어 주세요."
+                    : `한 번에 ${won.format(Number(MAX_INPUT_KRW))}원까지 넣을 수 있어요.`
                 : tokens === null || tokens <= 0n
                   ? `최소 금액은 SBL 1개 값인 ${won.format(minKrw)}원이에요.`
                   : over
-                    ? "올해 투자 한도(1억 원)를 넘어요."
+                    ? "연간 투자 한도(1억 원)를 넘어요."
                     : soldOut
                       ? "남은 모집 수량보다 많아요."
                       : short
@@ -197,7 +203,7 @@ export function SubscribeView() {
 
           <div id={limitId} className="stack" style={{ gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14 }}>
-              <span>올해 투자 한도</span>
+              <span>연간 투자 한도</span>
               <span className="num">
                 {won.format(usedKrw + orderKrw)} / {won.format(ANNUAL_LIMIT_KRW)}원
               </span>
@@ -205,7 +211,7 @@ export function SubscribeView() {
             <div
               className={`bar${over ? " over" : ""}`}
               role="meter"
-              aria-label="올해 투자 한도 사용"
+              aria-label="연간 투자 한도 사용"
               aria-valuemin={0}
               aria-valuemax={ANNUAL_LIMIT_KRW}
               aria-valuenow={Math.min(ANNUAL_LIMIT_KRW, usedKrw + orderKrw)}
@@ -214,7 +220,8 @@ export function SubscribeView() {
               {orderPct > 0 ? <i style={{ width: `${orderPct}%` }} /> : null}
             </div>
             <span className="small mute">
-              이미 쓴 {won.format(usedKrw)}원{orderKrw ? ` + 이번 ${won.format(orderKrw)}원` : ""}
+              {/* 체인에는 이 상품의 누적 청약액만 있다. 여러 상품·해를 묶은 실제 한도는 증권사가 계좌 기준으로 본다 */}
+              이 상품에 낸 {won.format(usedKrw)}원{orderKrw ? ` + 이번 ${won.format(orderKrw)}원` : ""}
               {inv ? ` · 내 USDC ${formatAmount(inv.usdcBalance, asset.usdcDecimals)}` : ""}
             </span>
           </div>

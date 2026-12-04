@@ -13,7 +13,12 @@ const subscribe = (fn: () => void) => {
   };
 };
 
+/** 저장이 막힌 key의 값(사생활 모드·사이트 데이터 차단·용량 초과). 이 탭에서만 기억한다 */
+const memory = new Map<string, boolean>();
+
 function read(key: string): boolean {
+  const m = memory.get(key);
+  if (m !== undefined) return m;
   try {
     return window.localStorage.getItem(key) === "1";
   } catch {
@@ -28,8 +33,9 @@ export function useLocalFlag(key: string, serverValue = true): [boolean, (v: boo
       try {
         if (v) window.localStorage.setItem(key, "1");
         else window.localStorage.removeItem(key);
+        memory.delete(key);
       } catch {
-        // 사생활 모드 등에서 저장이 막히면 이번 화면에서만 기억하지 못한다
+        memory.set(key, v); // 저장이 막혀도 이 탭에서는 닫힌 채로 둔다
       }
       listeners.forEach((l) => l());
     },

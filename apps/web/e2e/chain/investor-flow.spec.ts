@@ -2,8 +2,8 @@
 // 운영자 입금(정상 → 지연 → 정상 2번 → 미입금)을 스크립트로 넣으며 배당 claim·Reserve 해제까지 화면으로 한다.
 //
 // 돌리기(e2e/README.md): validator를 lease_monitor와 함께 띄운 뒤
-//   E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 pnpm e2e --project=desktop
-// 이 시험이 리스를 새로 만들고, 그 주소로 웹(next dev)을 직접 띄운다(NEXT_PUBLIC_ 값은 띄울 때 박히므로).
+//   E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 pnpm e2e
+// E2E_MODE=chain일 때만 playwright.config가 이 파일을 고른다. 이 시험이 리스를 새로 만들고, 그 주소로 웹(next dev)을 직접 띄운다(NEXT_PUBLIC_ 값은 띄울 때 박히므로).
 // 키는 모두 이 프로세스 메모리에서 새로 만든다. 운영자 키도, 투자자 키도 파일로 쓰지 않는다.
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, openSync } from "node:fs";
@@ -22,7 +22,6 @@ const WEB_DIR = path.resolve(__dirname, "../..");
 /** 시험이 띄운 웹(next dev) 출력. 리스·RPC 주소 말고 비밀은 없다 */
 const webLog = path.join(process.env.E2E_OUT ?? path.join(WEB_DIR, "test-results"), "chain-web.log");
 
-test.skip(process.env.E2E_MODE !== "chain", "체인 모드 전용(E2E_MODE=chain)");
 test.describe.configure({ mode: "serial" });
 
 let web: ChildProcess | null = null;
@@ -47,7 +46,6 @@ async function waitForWeb(url: string, ms: number) {
 }
 
 test.beforeAll(async ({}, info) => {
-  test.skip(info.project.name !== "desktop", "한 번만 돈다. 390px 화면은 같은 흐름에서 함께 찍는다");
   info.setTimeout(300_000);
   const conn = await localConnection(RPC);
   demo = await setupDemoLease(conn, {

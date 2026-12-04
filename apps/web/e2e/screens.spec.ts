@@ -1,12 +1,10 @@
 // 데모 모드(가짜 구현) 화면 점검: 체인 없이 화면·지갑 연결·청약 단추 조건·알림 모달·콘솔 오류를 본다.
-// 웹을 NEXT_PUBLIC_LEASE_SOURCE 없이(=demo) 띄웠을 때만 돈다.
+// 웹을 NEXT_PUBLIC_LEASE_SOURCE 없이(=demo) 띄운다. E2E_MODE=chain이면 playwright.config가 이 파일을 고르지 않는다.
 import { expect, test } from "@playwright/test";
 import { Keypair } from "@solana/web3.js";
 import { connectTestWallet, installTestWallet } from "./test-wallet";
 
 const SHOTS = process.env.E2E_SHOTS;
-
-test.skip(process.env.E2E_MODE === "chain", "데모 모드 전용");
 
 test("데모: 튜토리얼 → 지갑 연결 → 청약 → 배당 받기 → Reserve 해제", async ({ page }, info) => {
   const errors: string[] = [];

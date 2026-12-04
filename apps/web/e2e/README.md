@@ -37,10 +37,10 @@ solana-test-validator --reset --ledger <임시 폴더> \
   --bpf-program mq4CWMh5nD5MfBPtBN6HhDczE6FqxRfrR8hqG9sGM5d target/deploy/lease_monitor.so
 # 3) 시험(3101에 다른 웹이 떠 있으면 먼저 끈다)
 pnpm -r build   # packages/client/dist
-E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 E2E_SHOTS=<스크린샷 폴더> pnpm -C apps/web e2e --project=desktop
+E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 E2E_SHOTS=<스크린샷 폴더> pnpm -C apps/web e2e
 ```
 
-- 체인 모드는 `desktop` 프로젝트에서 한 번 돈다. 장면마다 1280px과 390px을 함께 찍는다.
+- `E2E_MODE`로 묶음을 고른다(시험 파일 안에서 건너뛰지 않는다). 체인 모드는 `chain` 프로젝트로 한 번 돌고, 장면마다 1280px과 390px을 함께 찍는다.
 - `localnet.ts`는 RPC가 127.0.0.1·localhost가 아니거나 메인넷 제네시스면 멈춘다.
 - AIS 재생 서버(DES-869)는 띄우지 않고 `/api/ships`를 흉내 낸다.
 

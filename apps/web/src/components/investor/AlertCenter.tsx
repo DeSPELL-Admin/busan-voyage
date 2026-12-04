@@ -34,17 +34,19 @@ interface AlertCtx {
 const Ctx = createContext<AlertCtx>({ show() {}, ships: null, shipsDown: false });
 export const useAlerts = () => useContext(Ctx);
 
-function loadSet(store: Storage | undefined, key: string): Set<string> {
+type StoreKind = "localStorage" | "sessionStorage";
+/** 저장소를 꺼내는 것부터 막힐 수 있다(사이트 데이터 차단이면 window.localStorage getter가 SecurityError). 모두 try 안에서 */
+function loadSet(kind: StoreKind, key: string): Set<string> {
   try {
-    const v = JSON.parse(store?.getItem(key) ?? "[]");
+    const v = JSON.parse(window[kind].getItem(key) ?? "[]");
     return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   } catch {
     return new Set();
   }
 }
-function saveSet(store: Storage | undefined, key: string, set: Set<string>) {
+function saveSet(kind: StoreKind, key: string, set: Set<string>) {
   try {
-    store?.setItem(key, JSON.stringify([...set]));
+    window[kind].setItem(key, JSON.stringify([...set]));
   } catch {
     // 저장이 막히면 이번 탭에서만 기억한다
   }
@@ -62,14 +64,14 @@ const subscribeDismissed = (fn: () => void) => {
 };
 function dismissedOf(storeKey: string): ReadonlySet<string> {
   let s = dismissedCache.get(storeKey);
-  if (!s) dismissedCache.set(storeKey, (s = loadSet(window.localStorage, storeKey)));
+  if (!s) dismissedCache.set(storeKey, (s = loadSet("localStorage", storeKey)));
   return s;
 }
 function addDismissed(storeKey: string, key: string) {
   const next = new Set(dismissedOf(storeKey));
   next.add(key);
   dismissedCache.set(storeKey, next);
-  saveSet(window.localStorage, storeKey, next);
+  saveSet("localStorage", storeKey, next);
   dismissedListeners.forEach((l) => l());
 }
 
@@ -125,7 +127,7 @@ export function AlertCenter({ children }: { children: ReactNode }) {
   // 선박 상태 읽기 + 경제성 알림
   useEffect(() => {
     const storeKey = watchId ? `bv.alerts.gauge.${owner}` : null;
-    const seen = storeKey ? loadSet(window.sessionStorage, storeKey) : new Set<string>();
+    const seen = storeKey ? loadSet("sessionStorage", storeKey) : new Set<string>();
     const watch = new Set(watchId ? [watchId] : []);
     const ctrl = new AbortController();
     let alive = true;
@@ -142,7 +144,7 @@ export function AlertCenter({ children }: { children: ReactNode }) {
           setShipsDown(false);
           if (storeKey) {
             const found = gaugeAlerts(list, watch, seen);
-            saveSet(window.sessionStorage, storeKey, seen);
+            saveSet("sessionStorage", storeKey, seen);
             push(owner, found);
           }
           delay = SHIPS_POLL_MS;
