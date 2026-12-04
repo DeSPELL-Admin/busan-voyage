@@ -48,6 +48,15 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile.web
+      # 브라우저가 쓰는 값은 빌드 때 번들에 박힌다. 값을 바꾸면 `up --build`로 다시 빌드한다.
+      # 비우면 데모 모드(거래를 보내지 않음), devnet, 망 기본 RPC, 같은 출처 /api, 배속 단추 끔
+      args:
+        NEXT_PUBLIC_LEASE_SOURCE: ${NEXT_PUBLIC_LEASE_SOURCE:-}
+        NEXT_PUBLIC_LEASE_ASSET: ${NEXT_PUBLIC_LEASE_ASSET:-}
+        NEXT_PUBLIC_SOLANA_CLUSTER: ${NEXT_PUBLIC_SOLANA_CLUSTER:-}
+        NEXT_PUBLIC_SOLANA_RPC_URL: ${NEXT_PUBLIC_SOLANA_RPC_URL:-}
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-}
+        NEXT_PUBLIC_REPLAY_CONTROLS: ${NEXT_PUBLIC_REPLAY_CONTROLS:-}
     depends_on:
       - server
     restart: unless-stopped

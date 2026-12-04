@@ -72,14 +72,14 @@
 | 경제성 계산 로직 | 연료 소모량, 가격차(고정 $120/t), 리스료 수치 |
 | ECA 판정 | ECA 폴리곤은 단순화한 사각형이다 |
 
-그 밖에 알아 둘 것: 데모 리스는 0회차 마감을 과거로 두어 지연·미입금을 기다리지 않고 기록한다. 운영 콘솔은 화면 없이 스크립트로 대신한다. 실제 지갑(Phantom 등)과 devnet 배포본은 아직 사람이 확인하지 않았다.
+그 밖에 알아 둘 것: 데모 리스는 0회차 마감을 과거로 두어 지연·미입금을 기다리지 않고 기록한다. 운영 콘솔은 화면 없이 스크립트(`scripts/operator-deposit.mjs`)로 대신한다. 실제 지갑(Phantom 등)과 devnet 배포본은 아직 사람이 확인하지 않았다.
 
 ## 실행 방법
 
 필요한 것: Node 24 이상, pnpm 10, Rust(rustup), Solana CLI(Agave), Anchor 1.2.2(avm). 설치는 https://www.anchor-lang.com/docs/installation
 
 운영자 지갑은 `~/.config/solana/id.json`(없으면 `solana-keygen new`)이다. 아래 명령은 레포 루트에서 순서대로 친다.
-처음 보는 사람이 가장 빨리 확인하려면 [1~3단계](#1-설치와-빌드)만으로 서버와 지도가 뜬다(체인 없이 데모 모드). 체인까지 보려면 4~6단계를 더한다.
+처음 보는 사람이 가장 빨리 확인하려면 [1~3단계](#1-설치와-빌드)만으로 서버와 지도가 뜬다(체인 없이 데모 모드). 체인까지 보려면 4~7단계를 더한다.
 
 ### 1. 설치와 빌드
 
@@ -138,12 +138,29 @@ NEXT_PUBLIC_LEASE_SOURCE=chain NEXT_PUBLIC_LEASE_ASSET=<leaseAsset> \
 NEXT_PUBLIC_SOLANA_CLUSTER=localnet NEXT_PUBLIC_SOLANA_RPC_URL=$RPC pnpm dev:web
 ```
 
-청약 화면 머리글에 「로컬 · 지갑 연결 전」이 뜨고 다음 배당일이 만든 리스의 날짜로 나오면 체인 모드다. 운영자 입금(정상·지연·미입금)은 [apps/web/e2e/chain/localnet.ts](apps/web/e2e/chain/localnet.ts)가 스크립트로 넣는다.
+지도 머리글에 「로컬 · 지갑 연결 전」이 뜨고(청약 화면은 지갑을 연결하면 「로컬 · 주소」) 다음 배당일이 만든 리스의 날짜로 나오면 체인 모드다.
+
+### 7. 운영자 입금 (데모 4~6단계)
+
+운영 콘솔 대신 [scripts/operator-deposit.mjs](scripts/operator-deposit.mjs)로 리스료 한 회차를 기록한다. 회차는 리스의 다음 회차로 정해지고, 한 번 적으면 되돌릴 수 없다. 투자자가 한 명이라도 청약해야 적을 수 있다.
+
+```bash
+pnpm deposit normal --lease <leaseAsset> --url $RPC --dry-run   # 보내지 않고 회차·판정·나뉘는 금액만 본다
+pnpm deposit normal --lease <leaseAsset> --url $RPC             # 정상: 마감 하루 전 입금 → 100% 배당
+pnpm deposit late   --lease <leaseAsset> --url $RPC             # 지연: 마감 9일 뒤 입금 → 70% 배당, 30% Reserve
+pnpm deposit missed --lease <leaseAsset> --url $RPC             # 미입금: 0원 → 배당 없음, Reserve 그대로
+```
+
+- 금액은 기본 30,000 USDC이고 `--amount 1500.5`로 바꾼다. 운영자 USDC 연관 계좌에 그만큼 있어야 한다.
+- 운영자 키는 키파일 경로로만 받는다: `--keypair <경로>`, 없으면 `ANCHOR_WALLET`, 없으면 `~/.config/solana/id.json`(5단계 `anchor migrate`와 같은 지갑). 키 내용은 출력하지 않는다. 그 지갑이 리스의 운영자가 아니면 멈춘다.
+- `--url`은 `devnet`, `localnet`, 또는 RPC 주소. 이름·주소에 mainnet이 들어가거나 제네시스가 메인넷이면 거래 전에 멈춘다. 루프백이 아닌 주소는 devnet 제네시스여야 한다.
+- 웹을 열어 둔 채 넣으면 배당 화면이 바뀌고, 지연·미입금은 알림 모달이 뜬다. 정상 입금이 2번 이어지면 Reserve 화면에서 「보관분 해제하기」가 열린다.
+- **devnet은 사람이 돌린다.** `--url devnet`으로 같은 명령을 쓴다. 5단계를 devnet에서 돌릴 때 기본 민트(Circle devnet USDC)는 운영자가 찍어 낼 수 없으므로, 30,000 USDC씩 넣으려면 `LEASE_USDC_MINT`에 직접 만든 시험 민트(`spl-token create-token --decimals 6 -u devnet`)를 주고 운영자·투자자 계좌에 `spl-token mint`로 넣는다. Circle USDC로 하면 `--amount`를 가진 만큼 줄인다.
 
 ### 시험
 
 ```bash
-pnpm -r test                     # shared · client · server · web 단위 시험
+pnpm test                        # shared · client · server · web 단위 시험 + scripts 시험(pnpm test:scripts)
 pnpm -C apps/web lint
 anchor test --validator legacy   # 프로그램 시험. solana-test-validator를 띄우고 tests/*.ts를 돌린다
 pnpm -C apps/web e2e             # 투자자 화면(데모 모드). 체인 모드·시험 지갑은 apps/web/e2e/README.md
@@ -181,6 +198,7 @@ REPLAY_API=https://<도메인> node scripts/replay-speed.mjs               # 지
 | `NEXT_PUBLIC_LEASE_ASSET` | 웹 빌드 | 리스 자산 주소(`anchor migrate` 출력의 `leaseAsset`). chain일 때 필요 |
 | `NEXT_PUBLIC_SOLANA_CLUSTER` `NEXT_PUBLIC_SOLANA_RPC_URL` | 웹 빌드 | `devnet`(기본)·`localnet`과 RPC 주소. 메인넷 주소는 거절한다 |
 | `LEASE_INIT` `LEASE_USDC_MINT` `LEASE_INVESTORS` 외 `LEASE_*` | `anchor migrate` | 리스 만들기 옵션. `migrations/deploy.ts` 머리 주석 |
+| `ANCHOR_WALLET` | 운영자 기계 | `scripts/operator-deposit.mjs`의 운영자 키파일 경로(`--keypair`가 없을 때). 키 내용이 아니라 경로다 |
 | `SITE_ADDRESS` `HTTP_PORT` `HTTPS_PORT` `POSTGRES_*` | compose | caddy 도메인·포트, DB 계정 |
 
 ## docker compose (db · server · web · caddy)
@@ -191,6 +209,8 @@ docker compose --env-file .env -f infra/docker-compose.yml up --build
 # 로컬에서 80이 막혀 있으면 HTTP_PORT=8080 HTTPS_PORT=8443 을 앞에 붙인다
 curl localhost/api/health   # {"ok":true,"db":"up"}
 ```
+
+웹 이미지는 `.env`의 `NEXT_PUBLIC_*` 값을 빌드 인자로 받아 번들에 박는다(`infra/docker-compose.yml`의 `web.build.args`). 체인 모드로 띄우려면 `.env`에 `NEXT_PUBLIC_LEASE_SOURCE=chain`, `NEXT_PUBLIC_LEASE_ASSET=<leaseAsset>`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`(필요하면 `NEXT_PUBLIC_SOLANA_RPC_URL`)을 채운다. 값을 바꾸면 `up --build`로 다시 빌드해야 반영된다. 비우면 데모 모드·devnet 기본값으로 빌드된다.
 
 caddy가 `/api/*`는 server로, 나머지는 web으로 보낸다. `SITE_ADDRESS`에 도메인을 넣으면 HTTPS 인증서를 자동으로 받는다. 오라클 키는 이미지·레포에 넣지 않고 VM의 파일이나 Secret Manager로 넘긴다(`ORACLE_KEYPAIR_PATH`).
 
