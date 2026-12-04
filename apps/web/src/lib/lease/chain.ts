@@ -20,7 +20,7 @@ import {
 import { type Connection, PublicKey, Transaction } from "@solana/web3.js";
 import { signAndSend } from "../solana/send";
 import { shipCodeForVessel, shipLabel } from "./catalog";
-import { createTxHistory } from "./history";
+import { claimTxFor, createTxHistory } from "./history";
 import type { LeaseSnapshot, LeaseSource, RoundInfo, TxSigner } from "./types";
 
 const COMMITMENT = "confirmed" as const;
@@ -80,18 +80,21 @@ export function createChainSource(connection: Connection, leaseAddress: string):
     const mine = record?.tokens ?? 0n;
     const sold = lease.tokensSold;
     const label = shipLabel(shipCodeForVessel(lease.vesselImo, lease.vesselName));
-    const roundInfos: RoundInfo[] = rounds.map((r) => ({
-      index: r.round + 1,
-      dueAt: new Date(r.dueTs * 1000),
-      paidAt: r.paidAt !== null ? new Date(r.paidAt * 1000) : null,
-      status: r.status,
-      deposited: r.amount,
-      myPayout: share(r.toDividend, mine, sold),
-      myReserved: share(r.toReserve, mine, sold),
-      claimed: !!record && r.round < record.claimedThroughRound,
-      depositTx: h.deposit.get(r.round),
-      claimTx: record && r.round < record.claimedThroughRound ? myClaims.find((c) => c.through > r.round)?.sig : undefined,
-    }));
+    const roundInfos: RoundInfo[] = rounds.map((r) => {
+      const myPayout = share(r.toDividend, mine, sold);
+      return {
+        index: r.round + 1,
+        dueAt: new Date(r.dueTs * 1000),
+        paidAt: r.paidAt !== null ? new Date(r.paidAt * 1000) : null,
+        status: r.status,
+        deposited: r.amount,
+        myPayout,
+        myReserved: share(r.toReserve, mine, sold),
+        claimed: !!record && r.round < record.claimedThroughRound,
+        depositTx: h.deposit.get(r.round),
+        claimTx: claimTxFor(r.round, myPayout, record?.claimedThroughRound ?? null, myClaims),
+      };
+    });
     if (lease.nextRound < lease.totalRounds) {
       roundInfos.push({
         index: lease.nextRound + 1,

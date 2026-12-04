@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair, type PublicKey } from "@solana/web3.js";
 import { RAW_IDL } from "@busan-voyage/client";
-import { createTxHistory, describeHistoryError, type HistoryInput } from "./history.ts";
+import { claimTxFor, createTxHistory, describeHistoryError, type HistoryInput } from "./history.ts";
 
 // devnet 공용 RPC 흉내: 주소별 서명 목록과 거래 로그. getTransaction은 정해 둔 횟수만큼 429로 실패한다.
 function fakeRpc(opts: { sigs: Map<string, string[]>; logs: Map<string, string[]>; failTx?: number }) {
@@ -236,4 +236,19 @@ test("지갑을 바꾸면 앞 지갑의 늦춤을 기다리지 않고 바로 찾
   const v = h.read(inputB);
   assert.deepEqual(v.claims, [{ sig: "b1", through: 1 }]);
   assert.equal(v.error, null);
+});
+
+test("받을 배당이 0인 회차(미입금)에는 받기 기록을 붙이지 않는다", () => {
+  // devnet 장면: 1·2회차를 claim1로, 3회차(미입금)를 지나 4회차까지를 claim2로 받았다
+  const claims = [
+    { sig: "claim1", through: 2 },
+    { sig: "claim2", through: 4 },
+  ];
+  assert.equal(claimTxFor(0, 10n, 4, claims), "claim1");
+  assert.equal(claimTxFor(1, 10n, 4, claims), "claim1");
+  assert.equal(claimTxFor(2, 0n, 4, claims), undefined, "미입금 회차");
+  assert.equal(claimTxFor(3, 10n, 4, claims), "claim2");
+  // 아직 받지 않은 회차와 등록 기록이 없는 지갑
+  assert.equal(claimTxFor(4, 10n, 4, claims), undefined);
+  assert.equal(claimTxFor(0, 10n, null, claims), undefined);
 });

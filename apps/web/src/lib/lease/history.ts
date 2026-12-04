@@ -74,6 +74,20 @@ export function eventsOf(logs: readonly string[] | null | undefined): Ev[] {
   return out;
 }
 
+/**
+ * 회차에 붙일 받기(claim) 거래. 그 회차를 받아 간 첫 claim이다.
+ * 받을 배당이 없던 회차(미입금 등)는 claim이 지나가기만 했으니 링크를 붙이지 않는다(DES-887)
+ */
+export function claimTxFor(
+  round: number,
+  myPayout: bigint,
+  claimedThroughRound: number | null,
+  claims: readonly { sig: string; through: number }[],
+): string | undefined {
+  if (claimedThroughRound === null || round >= claimedThroughRound || myPayout <= 0n) return undefined;
+  return claims.find((c) => c.through > round)?.sig;
+}
+
 /** 기록 찾기 오류를 화면 한 줄로 */
 export function describeHistoryError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
