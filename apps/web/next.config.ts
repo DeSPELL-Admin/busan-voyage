@@ -11,7 +11,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: repoRoot,
   // 로컬 dev에서만 /api를 서버(4000)로 넘긴다(WS /api/ws 업그레이드도 넘어간다). docker에서는 caddy가 /api를 서버로 보낸다.
-  // 지도는 NEXT_PUBLIC_API_BASE(기본 /api)로 서버를 부른다. 다른 출처의 서버면 빌드할 때 그 주소를 준다.
+  // 지도는 NEXT_PUBLIC_API_BASE(기본 /api, 같은 출처)로 서버를 부른다. 서버가 CORS를 열지 않으므로 다른 출처는 쓰지 않는다.
+  // 주의: 이 프록시를 거친 요청은 서버에 127.0.0.1로 보여, 서버의 REPLAY_TRUST_LOOPBACK=1이 같은 망의 다른 기기 요청까지 믿는다(로컬 개발 전용).
   async rewrites() {
     if (process.env.NODE_ENV === "production") return [];
     const api = process.env.API_ORIGIN ?? "http://localhost:4000";

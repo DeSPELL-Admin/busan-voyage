@@ -471,12 +471,22 @@ void main(){
     return { holder, body, n, ph: i * 1.9 };
   });
 
-  // ---------- ECA: 서버 /api/zones, 닿지 않으면 FALLBACK_ZONES. 한 번만 그린다 ----------
+  // ---------- ECA: 서버 /api/zones. 닿지 않으면 FALLBACK_ZONES를 그렸다가, 서버 구역이 오면 바꿔 그린다 ----------
   const lineMats: LineMaterial[] = [];
-  let zonesBuilt = false;
-  function buildZones(zones: Zone[]) {
-    if (zonesBuilt || disposed) return;
-    zonesBuilt = true;
+  let zonesFrom: "" | "fallback" | "server" = "";
+  const zoneObjs: THREE.Object3D[] = [], zoneLabs: Label[] = [];
+  function buildZones(zones: Zone[], server: boolean) {
+    if (disposed || zonesFrom === "server" || (!server && zonesFrom)) return;
+    zonesFrom = server ? "server" : "fallback";
+    for (const o of zoneObjs.splice(0)) {
+      scene.remove(o);
+      const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      m.geometry.dispose();
+      m.material.dispose();
+      const i = lineMats.indexOf(m.material as LineMaterial);
+      if (i >= 0) lineMats.splice(i, 1);
+    }
+    for (const l of zoneLabs.splice(0)) { l.e.remove(); labels.splice(labels.indexOf(l), 1); }
     const geos: THREE.BufferGeometry[] = [], seg: number[] = [];
     for (const z of zones) {
       for (const poly of z.polys) {
@@ -507,19 +517,21 @@ void main(){
       if (p0) {
         let cx = 0;
         p0.forEach((q) => (cx += q[0]));
-        addL(esc(z.name + (z.sub ? " · " + z.sub : "")), "zone", ll2v(cx / p0.length, Math.min(...p0.map((q) => q[1])) - 0.25), null, 3);
+        zoneLabs.push(addL(esc(z.name + (z.sub ? " · " + z.sub : "")), "zone", ll2v(cx / p0.length, Math.min(...p0.map((q) => q[1])) - 0.25), null, 3));
       }
     }
     if (!geos.length) return;
-    scene.add(new THREE.Mesh(merge(geos), new THREE.ShaderMaterial({
+    const fill = new THREE.Mesh(merge(geos), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       vertexShader: "attribute vec2 ll;varying vec2 v;void main(){v=ll;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
       fragmentShader: "varying vec2 v;void main(){float s=fract((v.x+v.y)*4.),w=fwidth((v.x+v.y)*4.)*1.2;float h=smoothstep(.45-w,.45,s)-smoothstep(.85,.85+w,s);gl_FragColor=vec4(mix(vec3(1.,.89,.87),vec3(.94,.33,.31),h),.55+.3*h);}",
-    })));
+    }));
     const lm = new LineMaterial({ color: 0xf0544f, linewidth: 3 });
     lm.resolution.set(innerWidth, innerHeight);
     lineMats.push(lm);
-    scene.add(new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm));
+    const edge = new LineSegments2(new LineSegmentsGeometry().setPositions(seg), lm);
+    zoneObjs.push(fill, edge);
+    scene.add(fill, edge);
   }
 
   // ---------- 항로 ----------
@@ -650,9 +662,6 @@ void main(){float b=uHead-vD,e=abs(vS);
   const STO: Lease[] = [];
   function mkLease(st: ShipState, track: ShipTrackResponse): Lease {
     const sample = SHIP_SAMPLES[st.id] ?? null, seed = sample?.seed ?? STO.length;
-    const pts = track.points.length ? track.points : [{ t: st.at, lon: st.lon, lat: st.lat, inEca: st.inEca }];
-    const route = mkRoute(pts.map((p): LonLat => [p.lon, p.lat]));
-    const times = Float64Array.from(pts, (p) => Date.parse(p.t));
     const hull = mkHull(shipGeo(true, seed));
     const band = new THREE.Mesh(
       new THREE.CylinderGeometry(0.073, 0.073, 0.05, 12),
@@ -665,12 +674,22 @@ void main(){float b=uHead-vD,e=abs(vS);
     ring.visible = false;
     hull.holder.add(ring);
     const s: Lease = {
-      ...hull, id: st.id, st, sample, times, route, d: 0, seed, band, ring, h: mkHead(),
-      rib: mkRibbon(route), lab: null as unknown as Label, labHtml: "",
+      ...hull, id: st.id, st, sample, times: new Float64Array(0), route: mkRoute([[st.lon, st.lat]]), d: 0, seed, band, ring, h: mkHead(),
+      rib: null as unknown as Lease["rib"], lab: null as unknown as Label, labHtml: "",
     };
-    s.d = distAt(s, simMs);
+    setTrack(s, track);
     place(s);
     return s;
+  }
+  /** 항적(시각·경로·금색 꼬리)을 넣거나 바꾼다. 서버 리플레이가 바뀌면 다시 부른다 */
+  function setTrack(s: Lease, track: ShipTrackResponse) {
+    const st = s.st;
+    const pts = track.points.length ? track.points : [{ t: st.at, lon: st.lon, lat: st.lat, inEca: st.inEca }];
+    s.route = mkRoute(pts.map((p): LonLat => [p.lon, p.lat]));
+    s.times = Float64Array.from(pts, (p) => Date.parse(p.t));
+    if (s.rib) { scene.remove(s.rib); s.rib.geometry.dispose(); s.rib.material.dispose(); }
+    s.rib = mkRibbon(s.route);
+    s.d = distAt(s, shipMs);
   }
   const GH: Ghost[] = GHOST_ROUTES.map((wp, i) => {
     const route = mkRoute(wp), d = route.L * ((i * 0.37) % 1);
@@ -816,7 +835,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     if (!s || !KK.pos) return;
     const st = s.st, h = s.h, pct = s.route.L > 0 ? (s.d / s.route.L) * 100 : 100, left = Math.max(0, s.route.L - s.d);
     // 도착 시각은 항적의 마지막 보고 시각(리플레이 시계 기준)
-    const eta = Math.max(0, (s.times[s.times.length - 1] - simMs) / 3600e3);
+    const eta = Math.max(0, (s.times[s.times.length - 1] - shipMs) / 3600e3);
     KK.pos.textContent = `${st.from} → ${st.to} · ${st.sogKn ?? "—"} kn · ${h.la.toFixed(2)}°N ${h.lo.toFixed(2)}°E`;
     KK.bar.style.width = pct.toFixed(1) + "%";
     KK.rest.textContent = st.arrived || eta <= 0
@@ -837,6 +856,10 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   // 서버가 없으면 해만 돌도록 화면 혼자 간다(처음 시각은 ?t=시(KST), 기본 9시).
   let simMs = Date.UTC(2026, 11, 15, 0, 0) - 9 * 3600e3 + (Q.has("t") ? Number(Q.get("t")) || 0 : 9) * 3600e3;
   let localRate = 600, paused = false;
+  /** 일시정지 동안 온 서버 선박 상태. 멈춘 배와 패널·알림이 어긋나지 않게 풀 때 넣는다 */
+  let heldShips: ShipState[] | null = null;
+  /** 배 위치를 마지막으로 서버 시계에 맞춘 시각. 끊기면 여기서 멈춘다(도착 예상 시간도) */
+  let shipMs = simMs;
   /** 서버가 마지막으로 알려 준 리플레이 시각과 그때의 performance.now(), 배속 */
   let srv: { ms: number; at: number; rate: number } | null = null;
   const DOW = "일월화수목금토";
@@ -891,9 +914,17 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   // 일시정지는 이 화면만 멈춘다(서버 리플레이는 계속 돈다). 배속은 서버 리플레이를 바꾸므로 POST /api/replay로 부탁하고,
   // 서버가 거절하면(토큰 없음·다른 기계) 서버 배속 그대로 둔다.
   let rateReq: AbortController | null = null;
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    hlRate();
+    const h = heldShips;
+    heldShips = null;
+    if (h) onShips(h);
+  }
   function setRate(r: number) {
     if (!r) { paused = true; hlRate(); return; }
-    paused = false;
+    resume();
     if (net !== "on" || !srv) { localRate = r; hlRate(); return; }
     if (srv.rate === r) { hlRate(); return; }
     rateReq?.abort();
@@ -988,7 +1019,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   listen(window, "keydown", (e) => {
     if (e.target instanceof Element && e.target.closest("input,button,a,textarea")) return;
     const k = e.key;
-    if (k === " ") { e.preventDefault(); if (paused) { paused = false; hlRate(); } else setRate(0); }
+    if (k === " ") { e.preventDefault(); if (paused) resume(); else setRate(0); }
     else if (k === "1") setRate(60);
     else if (k === "2") setRate(600);
     else if (k === "3") setRate(3600);
@@ -1068,7 +1099,13 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   /** 배를 항로 거리 s.d 자리에 놓고 뱃머리를 진행 방향으로 천천히 돌린다 */
   function place(s: Moving) {
     const h = at(s.route, s.d, s.h), n = h.n;
-    fw.copy(h.t).addScaledVector(n, -h.t.dot(n)).normalize();
+    fw.copy(h.t).addScaledVector(n, -h.t.dot(n));
+    // 제자리 항적(정박·점 하나)은 진행 방향이 없다. 지금 뱃머리, 없으면 북쪽을 본다
+    if (fw.lengthSq() < 1e-14) {
+      fw.copy(s.fwd.lengthSq() > 0.5 ? s.fwd : Y).addScaledVector(n, -fw.dot(n));
+      if (fw.lengthSq() < 1e-14) fw.copy(X).addScaledVector(n, -n.x);
+    }
+    fw.normalize();
     if (s.fwd.lengthSq() < 0.5) s.fwd.copy(fw);
     else s.fwd.lerp(fw, 0.08).addScaledVector(n, -s.fwd.dot(n)).normalize();
     rt.crossVectors(s.fwd, n);
@@ -1132,9 +1169,10 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       g.holder.scale.setScalar(sc * 0.75);
       if (!RM) g.body.rotation.x = Math.sin(T * 1.3 + g.kn) * 0.07;
     }
+    if (net === "on") shipMs = simMs;
     for (const s of STO) {
       // 서버와 끊기면 마지막 위치에 세워 둔다(ECA 판정이 서버 몫이라 혼자 앞서 가지 않는다)
-      if (net === "on") s.d = distAt(s, simMs);
+      if (net === "on") s.d = distAt(s, shipMs);
       place(s);
       s.holder.scale.setScalar(sc);
       if (!RM) {
@@ -1255,12 +1293,16 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   // ---------- 서버: 구역(REST 한 번) · 선박(WS) · 항적(REST, 배마다 한 번) ----------
   const ac = new AbortController();
   const lastSt = new Map<string, ShipState>(), loading = new Set<string>(), trackFail = new Map<string, number>();
-  let ws: WebSocket | null = null, wsTry = 0, lastSrvMs = -Infinity;
+  let ws: WebSocket | null = null, wsTry = 0, lastSrvMs = -Infinity, replaySpan = "";
 
   function syncClock(r: ReplayStatus) {
     const ms = Date.parse(r.now);
     if (!Number.isFinite(ms)) return;
     if (ms < lastSrvMs - 60e3) log("리플레이를 처음부터 다시 재생해요");
+    // 서버가 다른 녹화본으로 다시 떴으면(처음·끝이 바뀜) 항적을 다시 받는다
+    const span = `${r.start}|${r.end}`;
+    if (replaySpan && span !== replaySpan) for (const s of STO) refreshTrack(s);
+    replaySpan = span;
     lastSrvMs = ms;
     // 처음 붙을 때는 화면 시계를 서버 시각으로 바로 맞춘다(일지 시각·해가 화면 혼자 가던 시각에 머물지 않게)
     if (!srv) simMs = ms;
@@ -1284,9 +1326,10 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     return first || key(prev) !== key(st);
   }
   function onShips(ships: ShipState[]) {
+    for (const st of ships) lastSt.set(st.id, st);
+    if (paused) { heldShips = ships; return; }
     let dirty = false;
     for (const st of ships) {
-      lastSt.set(st.id, st);
       const s = STO.find((x) => x.id === st.id);
       if (s) dirty = applyState(s, st, false) || dirty;
       else ensureLease(st.id);
@@ -1295,12 +1338,12 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   }
   // 처음 보는 배는 전체 항적을 받아 만든다. 실패하면 5초 뒤 다음 메시지에서 다시
   function ensureLease(id: string) {
-    if (loading.has(id) || STO.length >= MAX_LEASE || performance.now() - (trackFail.get(id) ?? -1e9) < 5000) return;
+    if (loading.has(id) || STO.length + loading.size >= MAX_LEASE || performance.now() - (trackFail.get(id) ?? -1e9) < 5000) return;
     loading.add(id);
     getJson<ShipTrackResponse>(`/ships/${encodeURIComponent(id)}/track?range=all`, ac.signal)
       .then((tr) => {
         const st = lastSt.get(id);
-        if (disposed || !st || STO.some((x) => x.id === id)) return;
+        if (disposed || !st || STO.length >= MAX_LEASE || STO.some((x) => x.id === id)) return;
         const s = mkLease(st, tr);
         s.lab = addL("", "sh", null, s, 0);
         applyState(s, st, true);
@@ -1312,14 +1355,29 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       .catch(() => { if (!disposed) trackFail.set(id, performance.now()); })
       .finally(() => loading.delete(id));
   }
+  let zonesReq = false;
+  function loadZones() {
+    if (zonesFrom === "server" || zonesReq) return;
+    zonesReq = true;
+    getJson<ZonesResponse>("/zones", ac.signal)
+      .then((fc) => { const z = zonesFromGeoJson(fc); if (z.length) buildZones(z, true); else buildZones(FALLBACK_ZONES, false); })
+      .catch(() => buildZones(FALLBACK_ZONES, false))
+      .finally(() => { zonesReq = false; });
+  }
+  function refreshTrack(s: Lease) {
+    getJson<ShipTrackResponse>(`/ships/${encodeURIComponent(s.id)}/track?range=all`, ac.signal)
+      .then((tr) => { if (!disposed && STO.includes(s)) setTrack(s, tr); })
+      .catch(() => {});
+  }
   function setNet(n: typeof net) {
     if (n === net) return;
+    const was = net;
     net = n;
     if (n !== "on" && n !== "idle") {
       // 끊기면 배는 세워 두고, 해와 시계는 마지막 배속으로 화면 혼자 돈다
       if (srv) localRate = srv.rate || localRate;
       srv = null;
-      log(n === "nodata" ? "서버가 리플레이를 읽지 못함 · 다시 연결하는 중" : "서버 연결 끊김 · 다시 연결하는 중");
+      log(n === "nodata" ? "서버가 리플레이를 읽지 못함 · 다시 연결하는 중" : was === "idle" ? "서버에 연결할 수 없음 · 다시 연결하는 중" : "서버 연결 끊김 · 다시 연결하는 중");
     }
     renderFleet();
     hlRate();
@@ -1345,7 +1403,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       syncClock(m.replay);
       setNet("on");
       onShips(m.ships);
-      if (first) log(`AIS 리플레이 연결 · 선박 ${m.ships.length}척 추적 중`);
+      if (first) { log(`AIS 리플레이 연결 · 선박 ${m.ships.length}척 추적 중`); loadZones(); }
     };
     w.onclose = (e) => {
       if (ws !== w || disposed) return;
@@ -1362,11 +1420,9 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   tick();
   log("AIS 리플레이 서버에 연결하는 중");
   connect();
-  // 구역은 서버 값을 쓰고, 4초 안에 못 받으면 같은 모양의 내장 구역을 그린다
-  const zoneWait = later(() => buildZones(FALLBACK_ZONES), 4000);
-  getJson<ZonesResponse>("/zones", ac.signal)
-    .then((fc) => { cancel(zoneWait); const z = zonesFromGeoJson(fc); buildZones(z.length ? z : FALLBACK_ZONES); })
-    .catch(() => { cancel(zoneWait); buildZones(FALLBACK_ZONES); });
+  // 구역은 서버 값을 쓰고, 4초 안에 못 받으면 같은 모양의 내장 구역을 먼저 그린다. 서버에 (다시) 붙으면 서버 구역으로 바꾼다
+  later(() => buildZones(FALLBACK_ZONES, false), 4000);
+  loadZones();
   const load = $("load");
   buildLand()
     .then(() => {
