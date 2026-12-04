@@ -13,7 +13,7 @@ import {
   BAND_HEX, BUSAN, DESERTS, FALLBACK_ZONES, GHOST_ROUTES, MOUNTAINS, PORTS, SHIP_SAMPLES, TOUR_TEXT, WHALES,
   fmtCov, zonesFromGeoJson, type LonLat, type ShipSample, type Zone,
 } from "./data";
-import { apiUrl, getJson, wsUrl } from "./api";
+import { REPLAY_CONTROLS, apiUrl, getJson, wsUrl } from "./api";
 
 declare global {
   interface Window {
@@ -907,12 +907,29 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   const spd = $("spd");
   /** 지금 화면이 도는 배속(일시정지면 0) */
   const curRate = () => (paused ? 0 : srv ? srv.rate : localRate);
+  // 배속을 바꿀 수 없으면(배포 빌드, 서버가 401·403) 배속 단추는 지금 속도 표시만 남기고, ❚❚ 단추가 멈춤·재생을 오간다
+  let rateLocked = !REPLAY_CONTROLS;
+  const pauseBtn = spd.querySelector<HTMLElement>('[data-r="0"]')!;
   function hlRate() {
-    const r = curRate();
-    for (const x of Array.from(spd.children) as HTMLElement[]) x.classList.toggle("on", Number(x.dataset.r) === r);
+    const r = curRate(), shown = srv ? srv.rate : localRate;
+    spd.classList.toggle("locked", rateLocked);
+    for (const x of Array.from(spd.children) as HTMLElement[]) {
+      const v = Number(x.dataset.r);
+      x.classList.toggle("on", v === r && !(rateLocked && v));
+      x.classList.toggle("cur", rateLocked && v === shown);
+      if (v) x.toggleAttribute("disabled", rateLocked);
+    }
+    pauseBtn.textContent = rateLocked && paused ? "▶" : "❚❚";
+    pauseBtn.setAttribute("aria-label", rateLocked && paused ? "재생" : "일시정지");
+  }
+  function lockRate() {
+    if (rateLocked) return;
+    rateLocked = true;
+    log("재생 속도는 발표자만 바꿀 수 있어요 · 일시정지만 쓸 수 있어요");
+    hlRate();
   }
   // 일시정지는 이 화면만 멈춘다(서버 리플레이는 계속 돈다). 배속은 서버 리플레이를 바꾸므로 POST /api/replay로 부탁하고,
-  // 서버가 거절하면(토큰 없음·다른 기계) 서버 배속 그대로 둔다.
+  // 서버가 거절하면(토큰 없음·다른 기계) 알림 없이 배속 단추를 끈다.
   let rateReq: AbortController | null = null;
   function resume() {
     if (!paused) return;
@@ -923,8 +940,9 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     if (h) onShips(h);
   }
   function setRate(r: number) {
-    if (!r) { paused = true; hlRate(); return; }
+    if (!r) { if (paused) resume(); else { paused = true; hlRate(); } return; }
     resume();
+    if (rateLocked) return;
     if (net !== "on" || !srv) { localRate = r; hlRate(); return; }
     if (srv.rate === r) { hlRate(); return; }
     rateReq?.abort();
@@ -933,12 +951,8 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     fetch(apiUrl("/replay"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ac.signal })
       .then(async (res) => {
         if (disposed || ac.signal.aborted) return;
-        if (!res.ok) {
-          toast(res.status === 401 || res.status === 403
-            ? "<b>재생 속도</b>는 서버를 운영하는 쪽에서만 바꿀 수 있어요. 지금 속도로 계속 보여 드려요."
-            : "<b>재생 속도</b>를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요.");
-          return;
-        }
+        if (res.status === 401 || res.status === 403) { lockRate(); return; }
+        if (!res.ok) { toast("<b>재생 속도</b>를 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요."); return; }
         syncClock((await res.json()) as ReplayStatus);
       })
       .catch(() => { if (!ac.signal.aborted && !disposed) toast("<b>재생 속도</b>를 바꾸지 못했어요. 서버 연결을 확인해 주세요."); })
