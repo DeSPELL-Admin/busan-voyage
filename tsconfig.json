@@ -1,12 +1,14 @@
 {
-  "//": "anchor test(ts-mocha)용. 앱과 패키지는 각자 tsconfig.json을 쓴다.",
+  "//": "anchor test(ts-mocha)와 migrations/deploy.ts용. bigint와 packages/client SDK를 쓰려고 ES2022로 둔다. 앱과 패키지는 각자 tsconfig.json을 쓴다.",
   "compilerOptions": {
-    "types": ["mocha", "chai"],
+    "types": ["mocha", "chai", "node"],
     "typeRoots": ["./node_modules/@types"],
-    "lib": ["es2015"],
+    "lib": ["ES2022"],
     "module": "commonjs",
-    "target": "es6",
-    "esModuleInterop": true
+    "target": "ES2022",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true
   },
   "include": ["tests", "migrations"]
 }

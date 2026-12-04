@@ -430,7 +430,7 @@ export type LeaseMonitor = {
     {
       "name": "releaseReserve",
       "docs": [
-        "정상 입금 N회 연속이면 유보분을 배당으로 푼다. 누구나 부를 수 있다."
+        "정상 입금 N회 연속이거나 만기면 유보분을 배당으로 푼다. 누구나 부를 수 있다."
       ],
       "discriminator": [
         170,
@@ -817,7 +817,7 @@ export type LeaseMonitor = {
     {
       "code": 6011,
       "name": "releaseConditionNotMet",
-      "msg": "Reserve can be released only after the required consecutive normal rounds"
+      "msg": "Reserve can be released only after the required consecutive normal rounds or at lease maturity"
     },
     {
       "code": 6012,
@@ -1292,6 +1292,13 @@ export type LeaseMonitor = {
           {
             "name": "consecutiveNormal",
             "type": "u32"
+          },
+          {
+            "name": "termEnded",
+            "docs": [
+              "만기라서 풀렸는지(연속 정상 조건 대신)."
+            ],
+            "type": "bool"
           }
         ]
       }

@@ -57,7 +57,7 @@ pub mod lease_monitor {
         crate::instructions::claim::handle_claim(ctx)
     }
 
-    /// 정상 입금 N회 연속이면 유보분을 배당으로 푼다. 누구나 부를 수 있다.
+    /// 정상 입금 N회 연속이거나 만기면 유보분을 배당으로 푼다. 누구나 부를 수 있다.
     pub fn release_reserve(ctx: Context<ReleaseReserve>) -> Result<()> {
         crate::instructions::release_reserve::handle_release_reserve(ctx)
     }

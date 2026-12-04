@@ -24,7 +24,7 @@ pub enum LeaseError {
     MissedTooEarly,
     #[msg("Nothing to claim")]
     NothingToClaim,
-    #[msg("Reserve can be released only after the required consecutive normal rounds")]
+    #[msg("Reserve can be released only after the required consecutive normal rounds or at lease maturity")]
     ReleaseConditionNotMet,
     #[msg("Reserve is empty")]
     NothingToRelease,
