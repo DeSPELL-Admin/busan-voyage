@@ -58,7 +58,7 @@ test("GET /api/zones, /api/ships, /api/ships/:id/track", async () => {
 
 test("POST /api/replay: 배속·처음부터, 틀린 값은 400", async () => {
   const v = sampleVoyage({ speed: 60 });
-  const app = await buildApp({ logger: false, voyage: v.voyage });
+  const app = await buildApp({ logger: false, voyage: v.voyage, trustLoopback: true });
   try {
     v.advance(60_000);
     const sped = await app.inject({ method: "POST", url: "/api/replay", payload: { speed: 3600 } });
@@ -69,6 +69,13 @@ test("POST /api/replay: 배속·처음부터, 틀린 값은 400", async () => {
     assert.equal(re.json().now, "2026-12-01T00:00:00.000Z");
     assert.equal((await app.inject({ method: "POST", url: "/api/replay", payload: { speed: -1 } })).statusCode, 400);
     assert.equal((await app.inject({ method: "POST", url: "/api/replay", payload: { speed: "fast" } })).statusCode, 400);
+    // 모르는 필드는 400, 본문이 없으면 상태만
+    const typo = await app.inject({ method: "POST", url: "/api/replay", payload: { sped: 10 } });
+    assert.equal(typo.statusCode, 400);
+    assert.match(typo.json().message, /sped/);
+    const bare = await app.inject({ method: "POST", url: "/api/replay" });
+    assert.equal(bare.statusCode, 200);
+    assert.equal(bare.json().speed, 3600);
     assert.equal((await app.inject("/api/replay")).json().speed, 3600);
   } finally {
     await app.close();
@@ -102,7 +109,7 @@ test("WS /api/ws: 접속하면 snapshot, 그 뒤 틱마다 ships", async () => {
   }
 });
 
-test("POST /api/replay: 토큰이 있으면 Bearer가 맞아야 하고, 없으면 루프백만", async () => {
+test("POST /api/replay: 토큰이 있으면 Bearer, 없으면 trustLoopback일 때 루프백만", async () => {
   assert.equal(bearerMatches("Bearer s3cret", "s3cret"), true);
   assert.equal(bearerMatches("Bearer s3cre", "s3cret"), false);
   assert.equal(bearerMatches(undefined, "s3cret"), false);
@@ -113,19 +120,32 @@ test("POST /api/replay: 토큰이 있으면 Bearer가 맞아야 하고, 없으�
     const post = (headers: Record<string, string>) =>
       withToken.inject({ method: "POST", url: "/api/replay", payload: { restart: true }, headers });
     assert.equal((await post({})).statusCode, 401);
+    // 권한 검사가 본문 검사보다 먼저
+    assert.equal((await withToken.inject({ method: "POST", url: "/api/replay", payload: { bogus: 1 } })).statusCode, 401);
     assert.equal((await post({ authorization: "Bearer nope" })).statusCode, 401);
     assert.equal((await post({ authorization: "Bearer s3cret" })).statusCode, 200);
   } finally {
     await withToken.close();
   }
 
-  const noToken = await buildApp({ logger: false, voyage: sampleVoyage().voyage });
+  // 기본: 토큰도 루프백 신뢰도 없으면 같은 기계여도 거절(역프록시 뒤를 막는다)
+  const locked = await buildApp({ logger: false, voyage: sampleVoyage().voyage });
   try {
-    const remote = await noToken.inject({ method: "POST", url: "/api/replay", payload: { restart: true }, remoteAddress: "203.0.113.7" });
-    assert.equal(remote.statusCode, 403);
+    const local = await locked.inject({ method: "POST", url: "/api/replay", payload: { restart: true }, remoteAddress: "127.0.0.1" });
+    assert.equal(local.statusCode, 403);
     // 읽기는 누구나
-    assert.equal((await noToken.inject({ url: "/api/replay", remoteAddress: "203.0.113.7" })).statusCode, 200);
+    assert.equal((await locked.inject({ url: "/api/replay", remoteAddress: "203.0.113.7" })).statusCode, 200);
   } finally {
-    await noToken.close();
+    await locked.close();
+  }
+
+  const dev = await buildApp({ logger: false, voyage: sampleVoyage().voyage, trustLoopback: true });
+  try {
+    const post = (remoteAddress: string) => dev.inject({ method: "POST", url: "/api/replay", payload: { restart: true }, remoteAddress });
+    assert.equal((await post("127.0.0.1")).statusCode, 200);
+    assert.equal((await post("::1")).statusCode, 200);
+    assert.equal((await post("203.0.113.7")).statusCode, 403);
+  } finally {
+    await dev.close();
   }
 });

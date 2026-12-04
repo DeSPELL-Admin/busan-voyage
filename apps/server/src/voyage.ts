@@ -36,10 +36,13 @@ export class Voyage {
       }))
       .filter((t) => t.fixes.length > 0);
     if (!this.#tracks.length) throw new Error("리플레이에 설정 선박의 위치가 하나도 없다");
-    const all = this.#tracks.flatMap((t) => t.fixes.map((f) => f.ms));
+    // 선박별로 정렬돼 있으니 처음·끝 점만 본다(전체를 펼치면 긴 녹화본에서 스택이 넘친다)
+    const startMs = Math.min(...this.#tracks.map((t) => t.fixes[0]!.ms));
+    const endMs = Math.max(...this.#tracks.map((t) => t.fixes[t.fixes.length - 1]!.ms));
     this.clock = new ReplayClock({
-      startMs: Math.min(...all),
-      endMs: Math.max(...all),
+      startMs,
+      // 보고가 한 시각뿐이어도 그 자리에 선 배로 보이게 1ms 길이를 준다
+      endMs: Math.max(endMs, startMs + 1),
       speed: o.replay.speed,
       loop: o.replay.loop,
       wallNow: o.wallNow,
@@ -80,10 +83,12 @@ export class Voyage {
     if (range === "all") {
       points = t.fixes.map(point);
     } else {
-      points = t.fixes.filter((f) => f.ms <= now).map(point);
-      // 마지막 보고와 지금 사이의 보간 위치를 끝에 붙인다
+      const past = t.fixes.filter((f) => f.ms <= now);
+      points = past.map(point);
+      // 마지막 보고와 지금 사이의 보간 위치를 끝에 붙인다(지금이 보고 시각과 같으면 붙이지 않는다)
       const cur = this.#state(t, now);
-      if (!cur.arrived && now > t.fixes[0]!.ms) points.push(point({ t: cur.at, lon: cur.lon, lat: cur.lat }));
+      const lastMs = past[past.length - 1]?.ms;
+      if (!cur.arrived && lastMs !== undefined && now > lastMs) points.push(point({ t: cur.at, lon: cur.lon, lat: cur.lat }));
     }
     return { id, now: new Date(now).toISOString(), range, points };
   }

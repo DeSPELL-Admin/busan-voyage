@@ -15,7 +15,9 @@ try {
   loadError = e;
 }
 
-const app = await buildApp({ voyage, tickMs: replay.tickMs, replayControlToken: process.env.REPLAY_CONTROL_TOKEN || undefined });
+const app = await buildApp({ voyage, tickMs: replay.tickMs, replayControlToken: process.env.REPLAY_CONTROL_TOKEN || undefined,
+  trustLoopback: process.env.REPLAY_TRUST_LOOPBACK === "1",
+});
 // 리플레이를 못 읽어도 /api/health는 살린다. 선박·구역 경로는 503
 if (loadError) app.log.error({ err: loadError }, "리플레이·구역 데이터를 읽지 못했다. DATA_DIR·REPLAY_FILE 확인");
 

@@ -30,6 +30,9 @@ export const SHIPS: ShipConfig[] = [
   },
 ];
 
+/** 배속 상한. 100000이면 1초에 약 28시간 */
+export const MAX_REPLAY_SPEED = 100_000;
+
 export interface ReplayConfig {
   speed: number;
   loop: boolean;
@@ -40,9 +43,10 @@ export interface ReplayConfig {
 export function replayConfigFromEnv(env: NodeJS.ProcessEnv = process.env): ReplayConfig {
   const n = (v: string | undefined, d: number) => (v !== undefined && Number(v) > 0 ? Number(v) : d);
   return {
-    speed: n(env.REPLAY_SPEED, 60),
+    speed: Math.min(n(env.REPLAY_SPEED, 60), MAX_REPLAY_SPEED),
     loop: env.REPLAY_LOOP !== "0",
-    tickMs: n(env.REPLAY_TICK_MS, 1000),
-    maxSpeed: 100_000,
+    // WS 갱신은 100ms보다 잦게 하지 않는다
+    tickMs: Math.max(n(env.REPLAY_TICK_MS, 1000), 100),
+    maxSpeed: MAX_REPLAY_SPEED,
   };
 }

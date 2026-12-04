@@ -43,3 +43,8 @@ test("구독 메시지: 위도 먼저, MMSI는 있을 때만", () => {
   assert.deepEqual(buildSubscription("k", DEFAULT_BOXES, ["990000001"]).FiltersShipMMSI, ["990000001"]);
   assert.throws(() => buildSubscription("k", DEFAULT_BOXES, Array(201).fill("990000001")));
 });
+
+test("9자리를 넘는 UserID는 버린다(리플레이 형식이 9자리 MMSI만 받음)", () => {
+  const m = { ...doc, Message: { PositionReport: { ...doc.Message.PositionReport, UserID: 1_000_000_001 } } };
+  assert.equal(positionReportToFix(m, received), null);
+});

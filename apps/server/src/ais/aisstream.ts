@@ -46,7 +46,8 @@ export function positionReportToFix(msg: unknown, receivedAt: Date): AisFix | nu
   const pr = m.Message?.PositionReport;
   if (!pr) return null;
   const id = pr.UserID ?? m.MetaData?.MMSI;
-  if (!num(id)) return null;
+  // MMSI는 9자리. AIS UserID(30비트)는 10자리가 될 수 있어 그런 보고는 버린다
+  if (!num(id) || !Number.isInteger(id) || id < 0 || id > 999_999_999) return null;
   const lat = pr.Latitude;
   const lon = pr.Longitude;
   if (!num(lat) || !num(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;

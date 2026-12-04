@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { advanceUntil, sampleVoyage } from "./testing.js";
+import { SHIPS } from "./config.js";
+import { Voyage } from "./voyage.js";
 
 const H = 3_600_000;
 const A_OPEN_SEA = (45 * 120) / 986; // 5.477×
@@ -79,4 +81,21 @@ test("항적: 지나온 점은 지금까지, all은 전체", () => {
   const all = v.voyage.track("B", "all")!;
   assert.equal(all.points.length, 361);
   assert.equal(v.voyage.track("Z", "all"), null);
+  // 지금이 보고 시각과 딱 같으면 같은 점을 두 번 넣지 않는다
+  v.advance(3 * 60_000);
+  const exact = v.voyage.track("B", "past")!.points;
+  assert.equal(exact.length, 4);
+  assert.equal(exact[3]!.t, "2026-12-01T00:15:00.000Z");
+});
+
+test("보고가 한 시각뿐이어도 그 자리에 선 배로 읽는다", () => {
+  const voyage = new Voyage({
+    zones: { type: "FeatureCollection", features: [] },
+    fixes: [{ t: "2026-12-01T00:00:00.000Z", mmsi: SHIPS[0]!.mmsi, lat: 30, lon: 125, sog: null, cog: null }],
+    ships: SHIPS,
+    replay: { speed: 1, loop: false, tickMs: 1000, maxSpeed: 100_000 },
+    wallNow: () => 0,
+  });
+  const [a] = voyage.ships();
+  assert.deepEqual([a!.lon, a!.lat, a!.inEca], [125, 30, false]);
 });

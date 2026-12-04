@@ -84,7 +84,7 @@ export interface ShipTrackResponse {
 
 /** POST /api/replay 본문. 둘 다 빼면 상태만 돌려준다 */
 export interface ReplayControlRequest {
-  /** 0보다 크고 REPLAY_MAX_SPEED 이하 */
+  /** 0보다 크고 100000 이하 */
   speed?: number;
   /** true면 처음부터 다시 재생 */
   restart?: boolean;

@@ -12,9 +12,14 @@ export interface ApiOptions {
   tickMs?: number;
   /**
    * POST /api/replay(배속·처음부터)는 모든 접속자의 리플레이를 바꾼다.
-   * 값이 있으면 `Authorization: Bearer <값>`이 맞아야 하고, 없으면 루프백(같은 기계)에서만 받는다.
+   * 값이 있으면 `Authorization: Bearer <값>`이 맞아야 한다. 없으면 trustLoopback일 때 루프백만, 아니면 모두 거절.
    */
   replayControlToken?: string;
+  /**
+   * 토큰 없이 루프백 접속을 믿는다(로컬 개발용). 같은 기계의 역프록시 뒤에서는 모든 요청이 루프백으로
+   * 보이므로 켜지 않는다.
+   */
+  trustLoopback?: boolean;
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
@@ -70,9 +75,26 @@ export async function registerApi(app: FastifyInstance, opts: ApiOptions = {}): 
     return voyage.status();
   });
 
+  const CONTROL_KEYS = new Set(["speed", "restart", "loop"]);
   app.post<{ Body: ReplayControlRequest }>(
     "/api/replay",
     {
+      // 권한은 본문 검사보다 먼저 본다(권한 없는 요청에 400 대신 401/403)
+      onRequest: async (req, reply) => {
+        const token = opts.replayControlToken;
+        const allowed = token
+          ? bearerMatches(req.headers.authorization, token)
+          : opts.trustLoopback === true && LOOPBACK.has(req.socket.remoteAddress ?? "");
+        if (!allowed) return reply.code(token ? 401 : 403).send({ error: "replay_control_forbidden" });
+      },
+      // 본문이 없으면 {}(상태만), 모르는 필드는 400. Fastify 기본 Ajv는 모르는 필드를 조용히 지우기 때문
+      preValidation: async (req, reply) => {
+        if (req.body === undefined || req.body === null) req.body = {};
+        if (typeof req.body === "object" && !Array.isArray(req.body)) {
+          const unknown = Object.keys(req.body).filter((k) => !CONTROL_KEYS.has(k));
+          if (unknown.length) return reply.code(400).send({ error: "bad_request", message: `모르는 필드: ${unknown.join(", ")}` });
+        }
+      },
       schema: {
         body: {
           type: "object",
@@ -82,12 +104,9 @@ export async function registerApi(app: FastifyInstance, opts: ApiOptions = {}): 
       },
     },
     async (req, reply) => {
-      const token = opts.replayControlToken;
-      const allowed = token ? bearerMatches(req.headers.authorization, token) : LOOPBACK.has(req.socket.remoteAddress ?? "");
-      if (!allowed) return reply.code(token ? 401 : 403).send({ error: "replay_control_forbidden" });
       if (!voyage) return reply.code(503).send(NO_REPLAY);
       try {
-        const status = voyage.control(req.body ?? {});
+        const status = voyage.control(req.body);
         broadcast();
         return status;
       } catch (e) {
