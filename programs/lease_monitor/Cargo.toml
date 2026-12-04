@@ -1,7 +1,7 @@
 [package]
 name = "lease_monitor"
 version = "0.1.0"
-description = "Created with Anchor"
+description = "Busan Voyage 스크러버 리스채권 토큰: 청약·리스료 입금·배당·유보(Reserve)"
 edition.workspace = true
 rust-version.workspace = true
 
@@ -14,14 +14,15 @@ default = []
 cpi = ["no-entrypoint"]
 no-entrypoint = []
 no-log-ix-name = []
-idl-build = ["anchor-lang/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 anchor-debug = []
 custom-heap = []
 custom-panic = []
 
 
 [dependencies]
-anchor-lang = "1.2.2"
+anchor-lang = { version = "1.2.2", features = ["init-if-needed"] }
+anchor-spl = { version = "1.2.2", default-features = false, features = ["token", "token_2022", "token_2022_extensions", "associated_token", "solana-v3"] }
 
 
 [lints.rust]
