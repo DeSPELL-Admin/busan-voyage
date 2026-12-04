@@ -186,6 +186,7 @@ test("청약 → 정상 입금 claim → 지연 입금 Reserve·알림 → 정�
   await claimAll.click();
   await expect(page.getByRole("status").filter({ hasText: "받았어요" }).getByTestId("tx-link")).toBeVisible({ timeout: 40_000 });
   await expectSettledResult(page, "3,000 USDC");
+  await shot(page, "03a-dividends-claimed-at-once");
   expect((await record())?.totalClaimed).toBe(3_000n * USDC);
   await expect(page.getByText("받았어요 ✓").first()).toBeVisible();
   await shot(page, "04-dividends-claimed");
@@ -217,6 +218,7 @@ test("청약 → 정상 입금 claim → 지연 입금 Reserve·알림 → 정�
   await release.click();
   await expect(page.getByRole("status").filter({ hasText: "보관분이 풀렸어요" }).getByTestId("tx-link")).toBeVisible({ timeout: 40_000 });
   await expectSettledResult(page, "0 USDC");
+  await shot(page, "07a-reserve-released");
   const afterRelease = await lease();
   expect(afterRelease?.reserveBalance).toBe(0n);
   expect(afterRelease?.totalReserveReleased).toBe(9_000n * USDC);
