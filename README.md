@@ -142,7 +142,39 @@ NEXT_PUBLIC_SOLANA_CLUSTER=localnet NEXT_PUBLIC_SOLANA_RPC_URL=$RPC pnpm dev:web
 
 ### 7. 운영자 입금 (데모 4~6단계)
 
-운영 콘솔 대신 [scripts/operator-deposit.mjs](scripts/operator-deposit.mjs)로 리스료 한 회차를 기록한다. 회차는 리스의 다음 회차로 정해지고, 한 번 적으면 되돌릴 수 없다. 투자자가 한 명이라도 청약해야 적을 수 있다.
+리스료 한 회차를 정상·지연·미입금 중 하나로 기록한다. 회차는 리스의 다음 회차로 정해지고, 한 번 적으면 되돌릴 수 없다. 투자자가 한 명이라도 청약해야 적을 수 있다.
+시연은 웹의 **운영자 화면**으로 하고, 같은 계산을 쓰는 스크립트는 예비로 둔다.
+
+#### 운영자 화면 (`/operator`)
+
+6단계처럼 체인 모드로 띄운 웹에서 `http://localhost:3000/operator`를 연다. 투자자 메뉴에는 링크가 없고 검색에도 걸리지 않는다(주소를 아는 사람만 연다).
+
+- 다음 회차, 마감, 블록 시계(판정 기준), 연속 정상 입금, 보관 중인 Reserve가 보인다.
+- 「정상 입금」「지연 입금」「미입금」 세 칸에 보내기 전 계산(선사 입금 시각, 리스료 → 배당 금고 · Reserve)이 보인다. 스크립트 `--dry-run`과 같은 계산이다([apps/web/src/lib/operator/plan.ts](apps/web/src/lib/operator/plan.ts)를 스크립트도 쓴다). 리스료는 기본 30,000 USDC이고 칸에서 바꾼다.
+- 단추를 누르면 **연결한 브라우저 지갑**에 서명을 부탁하고, 웹이 붙은 RPC로 보낸다. 운영자 키는 지갑 안에만 있고 서버에 두지 않는다.
+- 연결한 지갑이 리스 운영자(authority)가 아니거나, 운영자 USDC 계좌·잔액·SOL이 모자라거나, 아직 지연·미입금으로 적을 수 없는 회차면 단추가 꺼지고 까닭이 보인다. 메인넷 RPC는 읽기 전에 막는다.
+- 기록하면 투자자 화면이 몇 초 안에(6초마다 다시 읽음) 배당·알림 모달·Reserve를 따라 바꾼다.
+
+**운영자 키를 브라우저 지갑에 가져오기 (사람 몫).** 리스 운영자는 리스를 만든 키(`anchor migrate`를 돌린 지갑, devnet 리스는 `9deGNTdcjREJ88jeKV2W5h4ViEW6jzu9GK1SsfKG4QNv`)다. 프로그램에는 운영자를 바꾸는 instruction이 없어 그 키로만 기록할 수 있다.
+
+1. 크롬에 **운영자용 프로필**을 하나 더 만든다(투자자 창과 지갑 계정이 섞이지 않게. 같은 지갑 확장은 고른 계정이 모든 탭에 같이 바뀐다). 그 프로필에 Phantom(또는 Solflare)을 설치한다.
+2. 운영자 키파일을 base58 글자로 바꿔 **화면에 찍지 않고** 클립보드로만 보낸다(레포 루트, `pnpm -r build` 뒤). 먼저 볼 것:
+   - 키파일이 그 리스를 만든 키인지 본다. 아래 명령은 기본 키파일(`~/.config/solana/id.json`)을 읽는데, 이 파일이 다른 망·다른 용도 키일 수 있다. `solana address -k <키파일>`이 위 운영자 주소와 같을 때만 쓰고, 다르면 명령의 경로를 그 키파일로 바꾼다.
+   - 클립보드 기록 앱(Raycast·Alfred·Paste 등)이 켜져 있으면 끄거나 잠시 멈춘다. 켜 둔 채면 4번의 비우기로 기록에서 지워지지 않는다.
+
+   ```bash
+   node -e "import('./scripts/operator-deposit.mjs').then((m) => process.stdout.write(m.base58(Uint8Array.from(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'))))))" ~/.config/solana/id.json | pbcopy
+   ```
+
+3. 지갑에서 「개인 키 가져오기(Import Private Key)」를 고르고 붙여 넣는다. 주소가 위 운영자 주소와 같은지 본다.
+4. 바로 클립보드를 비운다: `pbcopy < /dev/null`
+5. 운영자 프로필 창에서 `/operator`, 원래 프로필 창에서 `/dividends`나 `/reserve`를 열어 나란히 둔다. 지갑의 망 설정과 상관없이 거래는 웹이 붙은 RPC(devnet·로컬)로 간다.
+
+운영자 지갑에는 SOL(회차 기록 임대료·수수료, 0.01 이상)과 운영자 USDC 연관 계좌의 USDC가 있어야 한다(5단계 `LEASE_INIT=1`이 계좌를 만든다). 이 키는 devnet·로컬 시험 키로만 쓴다.
+
+#### 스크립트 (예비)
+
+운영 콘솔 대신 [scripts/operator-deposit.mjs](scripts/operator-deposit.mjs)로도 같은 기록을 한다.
 
 ```bash
 pnpm deposit normal --lease <leaseAsset> --url $RPC --dry-run   # 보내지 않고 회차·판정·나뉘는 금액만 본다
