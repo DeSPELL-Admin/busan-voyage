@@ -9,8 +9,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test && pnpm test:scripts",
-    "test:scripts": "node --test \"scripts/*.test.mjs\"",
-    "deposit": "node scripts/operator-deposit.mjs",
+    "test:scripts": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"scripts/*.test.mjs\"",
+    "deposit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/operator-deposit.mjs",
     "ts-node": "ts-node",
     "dev:server": "pnpm --filter @busan-voyage/server dev",
     "dev:web": "pnpm --filter @busan-voyage/web dev"
