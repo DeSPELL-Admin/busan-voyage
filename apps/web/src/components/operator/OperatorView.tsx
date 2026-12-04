@@ -8,10 +8,10 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TxLink } from "@/components/investor/TxLink";
-import { StatusPill, usd } from "@/components/investor/ui";
+import { StatusPill } from "@/components/investor/ui";
 import { leaseSourceKind } from "@/lib/lease";
-import { parseAmount } from "@/lib/money";
-import { findDepositTx, loadOperator, type OperatorSnapshot, parseLeaseAddress, sendDeposit, walletBlocker } from "@/lib/operator/chain";
+import { formatAmount, parseAmount } from "@/lib/money";
+import { findDepositTx, loadOperator, type OperatorSnapshot, parseLeaseAddress, sendDeposit, UnsureTxError, walletBlocker } from "@/lib/operator/chain";
 import { DEPOSIT_KINDS, type DepositKind, planAll, type PlanText } from "@/lib/operator/plan";
 import { clusterLabel, explorerAddressUrl, shortAddress, solanaConfig, solanaConfigError } from "@/lib/solana/config";
 import { describeTxError } from "@/lib/solana/send";
@@ -28,6 +28,8 @@ const timeFmt = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
 });
 const fmtTime = (ts: number) => timeFmt.format(new Date(ts * 1000));
+/** 운영자 금액은 소수 6자리까지(입력과 체인 기록이 그 자리까지라 미리보기도 자르지 않는다) */
+const usd = (units: bigint) => `${formatAmount(units, 6, 6)} USDC`;
 
 /** 화면 글자: 투자자 화면처럼 회차는 1부터 */
 const UI_TEXT: PlanText = { round: (r) => `${r + 1}회차`, time: fmtTime };
@@ -41,7 +43,11 @@ const KIND: Record<DepositKind, { label: string; rule: (keepPct: number, graceDa
   missed: { label: "미입금", rule: () => "금액 0으로 적어요. 이번 회차 배당은 없고, 보관 중인 Reserve는 그대로예요." },
 };
 
-type Last = { ok: true; kind: DepositKind; round: number; signature: string } | { ok: false; kind: DepositKind; message: string };
+type Last =
+  | { ok: true; kind: DepositKind; round: number; signature: string }
+  | { ok: false; kind: DepositKind; message: string }
+  /** 확인을 못 받아 결과를 모르는 거래. 리스의 다음 회차가 round를 넘으면 기록된 것이다 */
+  | { ok: "unsure"; kind: DepositKind; round: number; signature: string; message: string };
 
 export function OperatorView() {
   return (
@@ -76,6 +82,8 @@ function OperatorChain() {
   const [pending, setPending] = useState<DepositKind | null>(null);
   const [last, setLast] = useState<Last | null>(null);
   const [depositTxs, setDepositTxs] = useState<ReadonlyMap<number, string>>(new Map());
+  // 찾는 중인 회차(읽기마다 다시 부르지 않게. 늦게 끝나도 결과는 버리지 않는다)
+  const looking = useRef(new Set<number>());
   const reqId = useRef(0);
   // 한 번에 거래 하나(두 번 눌러 같은 회차를 두 번 보내지 않게). state는 렌더 뒤에야 바뀌어 ref로 막는다
   const busy = useRef(false);
@@ -113,31 +121,35 @@ function OperatorChain() {
   const snap = loaded && loaded.owner === owner ? loaded.snap : null;
   const rounds = snap?.rounds;
 
-  // 기록 거래 링크(회차마다 한 번 찾는다. 색인이 늦으면 다음 읽기에 다시)
+  // 기록 거래 링크(회차마다 찾는다. 못 찾으면(색인이 늦음) 다음 읽기에 다시). 회차 계정은 그 회차 기록 뒤 바뀌지 않아
+  // 결과를 버릴 까닭이 없다: 읽기가 6초보다 오래 걸려도 끝난 것은 담는다
   useEffect(() => {
     if (!rounds) return;
-    const missing = rounds.filter((r) => !depositTxs.has(r.round));
-    if (!missing.length) return;
-    let alive = true;
-    void Promise.all(missing.map(async (r) => [r.round, await findDepositTx(connection, r).catch(() => undefined)] as const)).then((found) => {
-      if (!alive) return;
-      const hits = found.filter((f): f is readonly [number, string] => !!f[1]);
-      if (hits.length) setDepositTxs((m) => new Map([...m, ...hits]));
-    });
-    return () => {
-      alive = false;
-    };
+    for (const r of rounds) {
+      if (depositTxs.has(r.round) || looking.current.has(r.round)) continue;
+      looking.current.add(r.round);
+      void findDepositTx(connection, r)
+        .catch(() => undefined)
+        .then((sig) => {
+          looking.current.delete(r.round);
+          if (sig) setDepositTxs((m) => (m.has(r.round) ? m : new Map([...m, [r.round, sig]])));
+        });
+    }
   }, [rounds, depositTxs, connection]);
 
   const amount = parseAmount(amountText);
   const amountError = amount === null ? "금액은 소수 6자리까지의 USDC 숫자예요." : amount === 0n ? "금액은 0보다 커야 해요. 미입금은 따로 적어요." : null;
 
   const plans = useMemo(() => (snap ? planAll(snap.lease, amount ?? 0n, snap.chainNow, UI_TEXT) : null), [snap, amount]);
+  // 결과를 모르는 거래가 들어갔는지: 리스의 다음 회차가 그 회차를 넘었으면 기록됐다
+  const unsureLanded = last?.ok === "unsure" && !!snap && snap.lease.nextRound > last.round;
 
   const record = useCallback(
     async (kind: DepositKind) => {
       if (!publicKey || !snap || busy.current) return;
       busy.current = true;
+      // 앞 거래의 결과를 아직 모르면 그 회차로만 보낸다. 들어갔으면 RoundMovedError로 멈춰 다음 회차를 잘못 적지 않는다
+      const expectRound = last?.ok === "unsure" && !unsureLanded ? last.round : snap.lease.nextRound;
       setPending(kind);
       setLast(null);
       try {
@@ -145,21 +157,22 @@ function OperatorChain() {
           connection,
           { publicKey, signTransaction },
           leaseKey,
-          { kind, amount: amount ?? 0n, expectRound: snap.lease.nextRound },
+          { kind, amount: amount ?? 0n, expectRound },
           UI_TEXT,
-          (u) => usd(u),
+          usd,
         );
         setLast({ ok: true, kind, round: res.plan.round, signature: res.signature });
         setDepositTxs((m) => new Map([...m, [res.plan.round, res.signature]]));
       } catch (e) {
-        setLast({ ok: false, kind, message: describeTxError(e) });
+        if (e instanceof UnsureTxError) setLast({ ok: "unsure", kind, round: e.round, signature: e.signature, message: e.message });
+        else setLast({ ok: false, kind, message: describeTxError(e) });
       } finally {
         busy.current = false;
         setPending(null);
         await refresh();
       }
     },
-    [publicKey, signTransaction, snap, connection, leaseKey, amount, refresh],
+    [publicKey, signTransaction, snap, connection, leaseKey, amount, refresh, last, unsureLanded],
   );
 
   if (solanaConfigError) {
@@ -263,14 +276,14 @@ function OperatorChain() {
               <dt>리스 운영자</dt>
               <dd className="mono" title={lease.authority.toBase58()}>
                 <a href={explorerAddressUrl(lease.authority.toBase58())} target="_blank" rel="noreferrer">
-                  {shortAddress(lease.authority.toBase58(), 6, 6)}
+                  {shortAddress(lease.authority.toBase58())}
                 </a>
               </dd>
             </div>
             {wallet ? (
               <>
                 <div>
-                  <dt>운영자 USDC</dt>
+                  <dt>{wallet.isAuthority ? "운영자 USDC" : "연결한 지갑 USDC"}</dt>
                   <dd data-testid="op-usdc">{wallet.usdcBalance === null ? "계좌 없음" : usd(wallet.usdcBalance)}</dd>
                 </div>
                 <div>
@@ -297,7 +310,8 @@ function OperatorChain() {
           {DEPOSIT_KINDS.map((kind) => {
             const p = plans[kind];
             const plan = p.ok ? p.plan : null;
-            const short = plan && wallet?.usdcBalance != null && plan.amount > wallet.usdcBalance ? `운영자 USDC가 모자라요(${usd(wallet.usdcBalance)} 있음).` : null;
+            // 운영자가 아닌 지갑이면 그 지갑 잔액으로 「모자라요」를 보이지 않는다(위 공통 까닭 하나만)
+            const short = !common && plan && wallet?.usdcBalance != null && plan.amount > wallet.usdcBalance ? `운영자 USDC가 모자라요(${usd(wallet.usdcBalance)} 있음).` : null;
             const reason = !p.ok ? p.reason : kind !== "missed" && amountError ? amountError : short;
             const disabled = !!common || !!reason || pending !== null;
             return (
@@ -344,13 +358,13 @@ function OperatorChain() {
                     {reason}
                   </p>
                 ) : null}
-                <OpResult last={last} kind={kind} />
+                <OpResult last={last} kind={kind} landed={unsureLanded} />
               </article>
             );
           })}
         </section>
       ) : null}
-      {ended ? <OpResult last={last} kind={last?.kind ?? "normal"} /> : null}
+      {ended ? <OpResult last={last} kind={last?.kind ?? "normal"} landed={unsureLanded} /> : null}
 
       <p className="note">
         한 번 기록한 회차는 되돌릴 수 없어요. 투자자 화면은 몇 초마다 체인을 다시 읽어 배당·알림·Reserve가 따라 바뀌어요.
@@ -361,8 +375,16 @@ function OperatorChain() {
   );
 }
 
-function OpResult({ last, kind }: { last: Last | null; kind: DepositKind }) {
+function OpResult({ last, kind, landed }: { last: Last | null; kind: DepositKind; landed: boolean }) {
   if (!last || last.kind !== kind) return null;
+  if (last.ok === "unsure") {
+    return (
+      <div role="alert" className={`box ${landed ? "green" : "amber"} small`} data-testid="op-unsure">
+        <p>{landed ? `확인은 늦었지만 ${last.round + 1}회차가 체인에 기록됐어요. 다음 회차는 새로 고른 뒤 보내요.` : last.message}</p>
+        <TxLink sig={last.signature} label="보낸 거래" />
+      </div>
+    );
+  }
   if (!last.ok) {
     return (
       <p role="alert" className="err" data-testid="op-error">

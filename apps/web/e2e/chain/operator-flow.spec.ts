@@ -8,7 +8,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { fetchLeaseAsset } from "@busan-voyage/client";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { Keypair } from "@solana/web3.js";
 import { connectTestWallet, installTestWallet } from "../test-wallet";
 import { type DemoLease, localConnection, setupDemoLease, subscribeAs, USDC } from "./localnet";
@@ -20,7 +20,7 @@ const SHOTS = process.env.E2E_SHOTS;
 const WEB_DIR = path.resolve(__dirname, "../..");
 const webLog = path.join(process.env.E2E_OUT ?? path.join(WEB_DIR, "test-results"), "operator-web.log");
 /** 나란히 찍을 창 하나의 크기 */
-const WIN = { width: 960, height: 1000 };
+const WIN = { width: 960, height: 1150 };
 
 test.describe.configure({ mode: "serial" });
 
@@ -28,6 +28,8 @@ let web: ChildProcess | null = null;
 let demo: DemoLease;
 const investor = Keypair.generate();
 const others = Keypair.generate();
+/** 리스와 상관없는 지갑(운영자도 투자자도 아님) */
+const stranger = Keypair.generate();
 
 async function waitForWeb(url: string, ms: number) {
   const until = Date.now() + ms;
@@ -84,9 +86,16 @@ test.afterAll(() => {
   }
 });
 
+/** 이 시험이 연 창들. 시험마다 닫는다(지갑 창이 남아 validator·/api/ships를 계속 읽지 않게) */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
+
 /** 시험 지갑을 단 새 창(따로 된 브라우저 맥락: 저장소·지갑이 섞이지 않는다) */
 async function openWindow(browser: Browser, wallet: Keypair, url: string, errors: string[]): Promise<Page> {
   const ctx = await browser.newContext({ viewport: WIN });
+  opened.push(ctx);
   const page = await ctx.newPage();
   page.on("console", (m) => m.type() === "error" && errors.push(`${url}: ${m.text()}`));
   page.on("pageerror", (e) => errors.push(`${url}: ${e.message}`));
@@ -181,10 +190,12 @@ test("운영자 화면에서 정상 → 지연 → 미입금을 기록하면 투
 
 test("운영자가 아닌 지갑이면 기록 단추가 꺼지고 까닭이 보인다", async ({ browser }) => {
   const errors: string[] = [];
-  const page = await openWindow(browser, others, `${BASE}/operator`, errors);
+  const page = await openWindow(browser, stranger, `${BASE}/operator`, errors);
   await expect(page.getByTestId("op-who-status")).toContainText("운영자가 아니에요");
   await expect(page.getByTestId("op-blocked")).toContainText("이 리스의 운영자");
   for (const kind of ["normal", "late", "missed"]) await expect(page.getByTestId(`op-record-${kind}`)).toBeDisabled();
+  // 까닭은 위 한 줄만. 그 지갑 잔액으로 「USDC가 모자라요」를 따로 보이지 않는다
+  await expect(page.getByText("USDC가 모자라요")).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/operator-05-not-operator.png`, fullPage: true });
   expect(errors).toEqual([]);
 });

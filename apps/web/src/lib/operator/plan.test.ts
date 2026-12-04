@@ -36,7 +36,7 @@ test("화면 미리보기: 아직 이른 지연·미입금은 까닭을 화면 �
   assert.equal(all.normal.ok, true);
   assert.equal(all.late.ok, false);
   assert.equal(all.missed.ok, false);
-  if (!all.late.ok) assert.match(all.late.reason, /^1회차은 아직 지연으로/);
+  if (!all.late.ok) assert.match(all.late.reason, /^1회차: 아직 지연으로/);
   if (!all.missed.ok) assert.match(all.missed.reason, /미입금으로 적을 수 없어요/);
 });
 

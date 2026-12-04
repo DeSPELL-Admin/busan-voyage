@@ -11,8 +11,8 @@ import {
 } from "@busan-voyage/client";
 import { type Connection, LAMPORTS_PER_SOL, PublicKey, SYSVAR_CLOCK_PUBKEY, Transaction } from "@solana/web3.js";
 import type { TxSigner } from "../lease/types";
-import { shortAddress } from "../solana/config";
-import { assertNotMainnet, signAndSend } from "../solana/send";
+import { shortAddress, solanaConfigError } from "../solana/config";
+import { assertNotMainnet, TxFailedError } from "../solana/send";
 import { type DepositKind, type DepositPlan, planDeposit, type PlanText } from "./plan";
 
 const COMMITMENT = "confirmed" as const;
@@ -116,9 +116,43 @@ export class RoundMovedError extends Error {
   }
 }
 
+/** 확인이 오류로 끝나 결과를 모르는 거래. 서명은 보내기 전에 정해져 있어 탐색기로 볼 수 있다 */
+export class UnsureTxError extends Error {
+  constructor(
+    public readonly signature: string,
+    public readonly round: number,
+    cause: unknown,
+  ) {
+    super(
+      `확인을 받지 못했어요(${cause instanceof Error ? cause.message : String(cause)}). 거래가 들어갔을 수 있어요. ` +
+        "아래 거래 링크를 먼저 보세요. 다시 누르면 같은 회차일 때만 보내요.",
+    );
+    this.name = "UnsureTxError";
+  }
+}
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+/** base58(솔라나 서명 표기). 서명을 보내기 전에 화면에 남기려고 쓴다 */
+export function base58(bytes: Uint8Array): string {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = "";
+  while (n > 0n) {
+    out = B58[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out = "1" + out;
+  }
+  return out;
+}
+
 /**
  * 다음 회차를 기록한다. 화면에서 본 회차(expectRound)가 그대로일 때만, 리스·시계·계좌를 다시 읽고 계획을 다시 세워 보낸다.
  * 프로그램이 판정과 나누기를 다시 하므로 화면 계산은 미리보기일 뿐이다.
+ * 서명은 보내기 전에 정해진다. 보내기·확인이 오류로 끝나면(미리보기 거절은 빼고) 들어갔을 수 있으므로 UnsureTxError로 서명을 돌려준다.
  */
 export async function sendDeposit(
   connection: Connection,
@@ -128,6 +162,7 @@ export async function sendDeposit(
   text: PlanText,
   fmtUsdc: (u: bigint) => string,
 ): Promise<{ signature: string; plan: DepositPlan }> {
+  if (solanaConfigError) throw new Error(`솔라나 설정이 잘못돼 거래를 보내지 않아요: ${solanaConfigError}`);
   await assertNotMainnet(connection);
   const lease = await readLease(connection, leaseKey);
   if (lease.nextRound !== input.expectRound) throw new RoundMovedError(input.expectRound, lease.nextRound);
@@ -135,13 +170,42 @@ export async function sendDeposit(
   const plan = planDeposit(lease, input.kind, input.kind === "missed" ? 0n : input.amount, now, text);
   const blocked = walletBlocker(wallet, lease, plan, fmtUsdc);
   if (blocked) throw new Error(blocked);
+  if (!signer.signTransaction) throw new Error("이 지갑은 서명만 하는 방식(signTransaction)을 지원하지 않아 쓸 수 없어요.");
+
   const ix = depositLeasePaymentIx({ lease, round: plan.round, amount: plan.amount, paidAt: plan.paidAt, authorityUsdc: wallet.usdcAccount });
-  const signature = await signAndSend(connection, signer, new Transaction().add(ix));
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash(COMMITMENT);
+  const tx = new Transaction({ feePayer: signer.publicKey, blockhash, lastValidBlockHeight }).add(ix);
+  // 서명만 받고 보내기는 우리 RPC로 한다(lib/solana/send.ts와 같은 까닭: 지갑이 망을 고르게 두지 않는다)
+  const signed = await signer.signTransaction(tx);
+  if (!signed.signature) throw new Error("지갑이 서명하지 않은 거래를 돌려줬어요.");
+  const signature = base58(signed.signature);
+  try {
+    await connection.sendRawTransaction(signed.serialize(), { preflightCommitment: COMMITMENT });
+  } catch (e) {
+    // 미리보기(시뮬레이션) 거절은 들어가지 않은 것이다. 로그를 읽어 한국어로 푸는 것은 describeTxError가 한다
+    if (Array.isArray((e as { logs?: unknown })?.logs)) throw e;
+    throw new UnsureTxError(signature, plan.round, e);
+  }
+  let res;
+  try {
+    res = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, COMMITMENT);
+  } catch (e) {
+    throw new UnsureTxError(signature, plan.round, e);
+  }
+  if (res.value.err) throw new TxFailedError(signature, res.value.err);
   return { signature, plan };
 }
 
-/** 회차 기록 거래(회차 PDA를 만든 거래). 못 찾으면 undefined */
+/** 회차 기록 거래 = 회차 PDA를 만든 거래 = 그 계정의 가장 오래된 성공 거래. 다른 거래가 그 계정을 건드렸어도 끝까지 거슬러 간다 */
 export async function findDepositTx(connection: Connection, round: PaymentRoundState): Promise<string | undefined> {
-  const sigs = await connection.getSignaturesForAddress(round.address, { limit: 5 }, COMMITMENT);
-  return sigs.filter((s) => !s.err).at(-1)?.signature;
+  let before: string | undefined;
+  let oldest: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const sigs = await connection.getSignaturesForAddress(round.address, { limit: 1000, before }, COMMITMENT);
+    const ok = sigs.filter((s) => !s.err);
+    if (ok.length) oldest = ok.at(-1)!.signature;
+    if (sigs.length < 1000) return oldest;
+    before = sigs.at(-1)!.signature;
+  }
+  return oldest;
 }

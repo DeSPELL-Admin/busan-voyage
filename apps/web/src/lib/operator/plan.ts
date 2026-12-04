@@ -61,11 +61,11 @@ export function planDeposit(lease: PlanLease, kind: DepositKind, amount: bigint,
     // 유예가 끝나고 이틀 뒤(유예 7일이면 마감 9일 뒤, e2e depositNext와 같다). 아직 그 전이면 지금 시각
     paidAt = Math.min(lateAfter + 2 * DAY, now);
     if (paidAt <= lateAfter) {
-      throw new Error(`${text.round(round)}은 아직 지연으로 적을 수 없어요. 마감 ${text.time(due)} + 유예(${text.time(lateAfter)})가 지나야 해요.`);
+      throw new Error(`${text.round(round)}: 아직 지연으로 적을 수 없어요. 마감 ${text.time(due)} + 유예(${text.time(lateAfter)})가 지나야 해요.`);
     }
   } else {
     if (now <= lateAfter) {
-      throw new Error(`${text.round(round)}은 아직 미입금으로 적을 수 없어요. 마감 + 유예(${text.time(lateAfter)})가 지나야 해요.`);
+      throw new Error(`${text.round(round)}: 아직 미입금으로 적을 수 없어요. 마감 + 유예(${text.time(lateAfter)})가 지나야 해요.`);
     }
     paidAt = 0;
   }
