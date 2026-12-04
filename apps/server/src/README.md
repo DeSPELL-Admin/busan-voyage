@@ -2,13 +2,41 @@
 
 한 프로세스 안에 아래 모듈을 둔다 (HANDOFF 7절).
 
-| 폴더 | 할 일 | 이슈 |
+| 자리 | 할 일 | 이슈 |
 |---|---|---|
-| `ais/` | aisstream.io 웹소켓 수집, 녹화 리플레이 | AIS·서버 작업 |
-| `zones/` | `data/zones.geojson`으로 ECA 안/밖 판정 | AIS·서버 작업 |
-| `coverage/` | 일별 h_d와 경제성 계산 (`@busan-voyage/shared`의 `coverage()`) | 서버 작업 |
+| `ais/` | 리플레이 파일 읽기(`replay-file.ts`), 리플레이 시계(`clock.ts`), aisstream 녹화기(`recorder.ts`), 샘플 만들기(`sample.ts`) | DES-869 |
+| `zones/` | `data/zones.geojson`으로 ECA 안/밖 판정 | DES-869 |
+| `coverage/` | 위치 → 경제성 게이지(`@busan-voyage/shared`의 `coverage()`). 지금은 순간값(ECA 안 0, 밖 종일 가동) | DES-869 |
+| `voyage.ts` | 리플레이 재생 → 선박별 지금 상태(위치·ECA·게이지). 메모리에서만 돈다 | DES-869 |
+| `config.ts` | 리스 선박(가짜 이름·MMSI), 연료·가격차·리스료 고정값, 리플레이 설정 | DES-869 |
 | `oracle/` | 운영자 키로 `deposit_lease_payment` 등 호출 | 온체인 연동 작업 |
-| `jobs/` | 주기 작업(리플레이 진행, 일별 집계) | 서버 작업 |
-| `api/` | REST/WS. 지금은 `/api/health`만 | DES-842 |
+| `jobs/` | 주기 작업(일별 집계) | 서버 작업 |
+| `api/` | REST/WS | DES-842, DES-869 |
 
-일별 항해·게이지 데이터는 PostGIS에 두고, 온체인에는 토큰·입금·분배·유보만 올린다.
+## API
+
+| 경로 | 응답(`@busan-voyage/shared`) |
+|---|---|
+| `GET /api/health` | `HealthResponse` |
+| `GET /api/ships` | `ShipsResponse` — 리플레이 상태와 선박별 `ShipState`(`inEca`, `zoneId`, `coverage`, `band`) |
+| `GET /api/ships/:id` | `ShipState` |
+| `GET /api/ships/:id/track?range=past\|all` | `ShipTrackResponse` — 기본은 지나온 점, `all`은 리플레이 전체 |
+| `GET /api/zones` | `ZonesResponse` (`data/zones.geojson` 그대로) |
+| `GET /api/replay` | `ReplayStatus` |
+| `POST /api/replay` `{ speed?, restart?, loop? }` | `ReplayStatus` — 배속 바꾸기, 처음부터 다시 |
+| `WS /api/ws` | `WsServerMessage` — 접속하면 `snapshot`, 그 뒤 `REPLAY_TICK_MS`마다 `ships` |
+
+리플레이·구역을 못 읽으면 `/api/health`만 살고 나머지는 503이다.
+
+## 환경변수
+
+| 이름 | 기본 | 뜻 |
+|---|---|---|
+| `REPLAY_FILE` | `data/ais-replay/sample.ndjson` | 재생할 리플레이 |
+| `REPLAY_SPEED` | `60` | 배속(1초에 1분) |
+| `REPLAY_LOOP` | `1` | `0`이면 끝에서 멈춤 |
+| `REPLAY_TICK_MS` | `1000` | WS 갱신 간격 |
+| `DATA_DIR` | 레포 `data/` | 구역·리플레이 폴더 (컨테이너에서 따로 줄 때) |
+| `AISSTREAM_API_KEY` | 없음 | 녹화기(`pnpm record`)만 쓴다. 서버는 쓰지 않는다 |
+
+일별 항해·게이지 데이터를 PostGIS에 두는 일은 아직 하지 않았다. 온체인에는 토큰·입금·분배·유보만 올린다.
