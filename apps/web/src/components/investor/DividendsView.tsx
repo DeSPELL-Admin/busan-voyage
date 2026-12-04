@@ -10,12 +10,12 @@ import type { RoundInfo } from "@/lib/lease/types";
 import { useAlerts } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
 import { TxLink } from "./TxLink";
-import { ActionResult, fmtDate, StatusPill, usd } from "./ui";
+import { ActionResult, fmtDate, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
 
 const DAY = 86_400_000;
 
 export function DividendsView() {
-  const { snap, loading, loadError, pending, act } = useLease();
+  const { snap, loading, loadError, pending, phase, act } = useLease();
   const { connected } = useWallet();
   const { show } = useAlerts();
   const asset = snap?.asset ?? DEMO_ASSET;
@@ -32,7 +32,7 @@ export function DividendsView() {
   const claim = () => act("claim", (src, signer) => src.claim(signer));
   const claimBtn = (label: string, testid: string) => (
     <button type="button" className="btn pri" disabled={pending !== null || waiting <= 0n} onClick={claim} data-testid={testid}>
-      {busy ? "지갑 서명을 기다리는 중…" : label}
+      {busy ? pendingLabel(phase) : label}
     </button>
   );
   const holder = (snap?.investor?.sblBalance ?? 0n) > 0n || rounds.some((r) => r.myPayout > 0n || r.myReserved > 0n);
@@ -149,6 +149,7 @@ export function DividendsView() {
             );
           })}
         </ol>
+        <TxHistoryNote />
         <p className="note">배당과 보관 비율은 솔라나 프로그램이 입금 기록대로 정해요. 운영사도 임의로 바꿀 수 없어요.</p>
       </section>
     </>

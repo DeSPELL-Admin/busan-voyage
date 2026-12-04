@@ -9,6 +9,9 @@ import { solanaConfigError } from "@/lib/solana/config";
 import { describeTxError } from "@/lib/solana/send";
 
 const POLL_MS = 6000;
+/** 거래 확정 뒤 읽은 값이 그대로면(RPC 노드가 한발 늦음) 이만큼 쉬고 다시 읽는다 */
+const SETTLE_RETRY_MS = 700;
+const SETTLE_RETRIES = 2;
 
 export type ActionKey = "subscribe" | "claim" | "release";
 
@@ -21,6 +24,8 @@ interface LeaseCtx {
   refresh(): Promise<void>;
   /** 지금 서명·확정을 기다리는 동작 */
   pending: ActionKey | null;
+  /** pending 동작의 단계: 지갑 서명을 기다림(sign) → 서명 뒤 체인에 보내고 확정·새 값 읽기를 기다림(record) */
+  phase: "sign" | "record" | null;
   /** 마지막 동작 결과(화면이 tx 링크나 오류를 보인다) */
   last: { key: ActionKey; ok: true; signature: string } | { key: ActionKey; ok: false; message: string } | null;
   act(key: ActionKey, run: (source: LeaseSource, signer: TxSigner) => Promise<TxResult>): Promise<TxResult | null>;
@@ -42,6 +47,7 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<{ owner: string | null; snap: LeaseSnapshot } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState<ActionKey | null>(null);
+  const [phase, setPhase] = useState<LeaseCtx["phase"]>(null);
   const [last, setLast] = useState<{ owner: string; result: NonNullable<LeaseCtx["last"]> } | null>(null);
   const owner = publicKey?.toBase58() ?? null;
   // 지갑이 바뀐 뒤 늦게 도착한 옛 지갑 결과를 버린다
@@ -49,21 +55,34 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   // 거래는 한 번에 하나만(두 번 눌러 청약이 두 번 나가지 않게). state는 렌더 뒤에야 바뀌어 ref로 막는다.
   const busy = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (solanaConfigError) return; // 설정이 틀리면 읽지도 보내지도 않는다(아래 loadError로 보인다)
+  // 마지막으로 그린 상태(거래 뒤 새 값이 들어왔는지 견준다)
+  const loadedRef = useRef(loaded);
+  useEffect(() => {
+    loadedRef.current = loaded;
+  }, [loaded]);
+
+  /** 읽어서 화면에 넣고, 읽은 상태를 돌려준다(실패하거나 더 새 읽기에 밀리면 null) */
+  const loadNow = useCallback(async (): Promise<LeaseSnapshot | null> => {
+    if (solanaConfigError) return null; // 설정이 틀리면 읽지도 보내지도 않는다(아래 loadError로 보인다)
     const id = ++reqId.current;
     try {
       const s = await source.load(publicKey ?? null);
-      if (id !== reqId.current) return;
+      if (id !== reqId.current) return null;
       setLoaded({ owner: publicKey?.toBase58() ?? null, snap: s });
       setLoadError(null);
+      return s;
     } catch (e) {
-      if (id !== reqId.current) return;
+      if (id !== reqId.current) return null;
       setLoadError(describeTxError(e));
+      return null;
     }
     // publicKey 객체는 렌더마다 같지 않을 수 있어 주소 글자로 묶는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, owner]);
+
+  const refresh = useCallback(async () => {
+    await loadNow();
+  }, [loadNow]);
 
   useEffect(() => {
     let alive = true;
@@ -84,12 +103,31 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
       if (!publicKey || busy.current) return null;
       busy.current = true;
       const who = publicKey.toBase58();
+      const before = loadedRef.current?.owner === who ? fingerprint(loadedRef.current.snap) : null;
       setPending(key);
+      setPhase("sign");
       setLast(null);
+      // 지갑이 서명을 돌려주면 단추를 「서명 기다림」에서 「체인에 기록 중」으로 바꾼다
+      const signer: TxSigner = {
+        publicKey,
+        signTransaction: signTransaction
+          ? async (tx) => {
+              const signed = await signTransaction(tx);
+              setPhase("record");
+              return signed;
+            }
+          : undefined,
+      };
       try {
-        const res = await run(source, { publicKey, signTransaction });
+        const res = await run(source, signer);
+        setPhase("record");
+        // 결과 문구와 새 숫자를 한 번에 보인다: 확정된 뒤 다시 읽고, 값이 그대로면(RPC 노드가 늦음) 조금 쉬고 한두 번 더 읽는다
+        let s = await loadNow();
+        for (let i = 0; i < SETTLE_RETRIES && s && before !== null && fingerprint(s) === before; i++) {
+          await new Promise((r) => setTimeout(r, SETTLE_RETRY_MS));
+          s = await loadNow();
+        }
         setLast({ owner: who, result: { key, ok: true, signature: res.signature } });
-        await refresh();
         return res;
       } catch (e) {
         setLast({ owner: who, result: { key, ok: false, message: describeTxError(e) } });
@@ -97,9 +135,10 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
       } finally {
         busy.current = false;
         setPending(null);
+        setPhase(null);
       }
     },
-    [publicKey, signTransaction, source, refresh],
+    [publicKey, signTransaction, source, loadNow],
   );
 
   const snap = loaded && loaded.owner === owner ? loaded.snap : null;
@@ -107,9 +146,17 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LeaseCtx>(
     () => {
       const err = solanaConfigError ? `솔라나 설정이 잘못됐어요: ${solanaConfigError}` : loadError;
-      return { source, snap, loading: snap === null && err === null, loadError: err, refresh, pending, last: lastForOwner, act };
+      return { source, snap, loading: snap === null && err === null, loadError: err, refresh, pending, phase, last: lastForOwner, act };
     },
-    [source, snap, loadError, refresh, pending, lastForOwner, act],
+    [source, snap, loadError, refresh, pending, phase, lastForOwner, act],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** 거래로 바뀌는 값(내 잔액·받은 배당·Reserve·회차 진행)만 모은 글자. 거래 뒤 새 값을 읽었는지 견준다 */
+function fingerprint(s: LeaseSnapshot): string {
+  return JSON.stringify(
+    [s.investor, s.reserve, s.asset.tokensSold, s.rounds.map((r) => [r.status, r.claimed])],
+    (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
+  );
 }

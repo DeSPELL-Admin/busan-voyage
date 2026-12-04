@@ -9,7 +9,7 @@ import { ANNUAL_LIMIT_KRW, DEMO_KRW_PER_USDC, formatAmount, krwToUsdcUnits, pars
 import { useAlerts, type ShipStatus } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
 import { clusterLabel, solanaConfig } from "@/lib/solana/config";
-import { ActionResult, fmtDate } from "./ui";
+import { ActionResult, fmtDate, pendingLabel } from "./ui";
 
 /** 결제에 쓰는 시험 USDC가 있는 망(devnet·로컬) */
 const NET_USDC = `${clusterLabel(solanaConfig.cluster)} USDC`;
@@ -25,7 +25,7 @@ const RISKS = [
 const MAX_INPUT_KRW = 1_000_000_000n;
 
 export function SubscribeView() {
-  const { snap, loadError, pending, act } = useLease();
+  const { snap, loadError, pending, phase, act } = useLease();
   const { connected, publicKey } = useWallet();
   const owner = publicKey?.toBase58() ?? null;
   const asset = snap?.asset ?? DEMO_ASSET;
@@ -249,7 +249,7 @@ export function SubscribeView() {
             onClick={pay}
             data-testid="pay"
           >
-            {busy ? "지갑 서명을 기다리는 중…" : "DB증권 계좌에서 결제"}
+            {busy ? pendingLabel(phase) : "DB증권 계좌에서 결제"}
           </button>
           {reason ? (
             <p id={reasonId} className="why-off">
