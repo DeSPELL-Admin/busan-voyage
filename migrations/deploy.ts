@@ -83,6 +83,9 @@ async function run(provider: anchor.AnchorProvider): Promise<void> {
     if (!mintInfo?.owner.equals(TOKEN_PROGRAM_ID)) {
       throw new Error(`USDC 민트(${usdcMint.toBase58()})가 이 클러스터의 SPL Token 민트가 아니다. LEASE_USDC_MINT로 넘긴다.`);
     }
+    // 청약 대금은 운영자 USDC 연관 계좌로 받는다. SDK depositLeasePaymentIx가 리스료를 꺼내는 기본 계좌와
+    // 같은 계좌다(데모는 운영자 지갑 하나로 돈다). 온체인 장부는 배당·유보 금고로 따로 남으므로 섞여도
+    // 투자자 몫 계산은 바뀌지 않는다. 대금을 따로 두려면 다른 USDC 계좌를 만들어 그 주소로 바꾼다.
     const proceeds = getAssociatedTokenAddressSync(usdcMint, authority);
     const now = Math.floor(Date.now() / 1000);
     const firstDueTs = envInt("LEASE_FIRST_DUE_TS", Math.floor((now - 180 * DAY) / DAY) * DAY);
