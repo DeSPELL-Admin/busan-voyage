@@ -158,7 +158,9 @@ NEXT_PUBLIC_SOLANA_CLUSTER=localnet NEXT_PUBLIC_SOLANA_RPC_URL=$RPC pnpm dev:web
 **운영자 키를 브라우저 지갑에 가져오기 (사람 몫).** 리스 운영자는 리스를 만든 키(`anchor migrate`를 돌린 지갑, devnet 리스는 `9deGNTdcjREJ88jeKV2W5h4ViEW6jzu9GK1SsfKG4QNv`)다. 프로그램에는 운영자를 바꾸는 instruction이 없어 그 키로만 기록할 수 있다.
 
 1. 크롬에 **운영자용 프로필**을 하나 더 만든다(투자자 창과 지갑 계정이 섞이지 않게. 같은 지갑 확장은 고른 계정이 모든 탭에 같이 바뀐다). 그 프로필에 Phantom(또는 Solflare)을 설치한다.
-2. 운영자 키파일을 base58 글자로 바꿔 **화면에 찍지 않고** 클립보드로만 보낸다(레포 루트, `pnpm -r build` 뒤):
+2. 운영자 키파일을 base58 글자로 바꿔 **화면에 찍지 않고** 클립보드로만 보낸다(레포 루트, `pnpm -r build` 뒤). 먼저 볼 것:
+   - 키파일이 그 리스를 만든 키인지 본다. 아래 명령은 기본 키파일(`~/.config/solana/id.json`)을 읽는데, 이 파일이 다른 망·다른 용도 키일 수 있다. `solana address -k <키파일>`이 위 운영자 주소와 같을 때만 쓰고, 다르면 명령의 경로를 그 키파일로 바꾼다.
+   - 클립보드 기록 앱(Raycast·Alfred·Paste 등)이 켜져 있으면 끄거나 잠시 멈춘다. 켜 둔 채면 4번의 비우기로 기록에서 지워지지 않는다.
 
    ```bash
    node -e "import('./scripts/operator-deposit.mjs').then((m) => process.stdout.write(m.base58(Uint8Array.from(JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'))))))" ~/.config/solana/id.json | pbcopy

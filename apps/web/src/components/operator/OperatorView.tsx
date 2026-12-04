@@ -12,6 +12,7 @@ import { StatusPill } from "@/components/investor/ui";
 import { leaseSourceKind } from "@/lib/lease";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { findDepositTx, loadOperator, type OperatorSnapshot, parseLeaseAddress, sendDeposit, UnsureTxError, walletBlocker } from "@/lib/operator/chain";
+import { type LastResult, retryRound, type UnsureOutcome, unsureOutcome } from "@/lib/operator/guard";
 import { DEPOSIT_KINDS, type DepositKind, planAll, type PlanText } from "@/lib/operator/plan";
 import { clusterLabel, explorerAddressUrl, shortAddress, solanaConfig, solanaConfigError } from "@/lib/solana/config";
 import { describeTxError } from "@/lib/solana/send";
@@ -43,11 +44,7 @@ const KIND: Record<DepositKind, { label: string; rule: (keepPct: number, graceDa
   missed: { label: "미입금", rule: () => "금액 0으로 적어요. 이번 회차 배당은 없고, 보관 중인 Reserve는 그대로예요." },
 };
 
-type Last =
-  | { ok: true; kind: DepositKind; round: number; signature: string }
-  | { ok: false; kind: DepositKind; message: string }
-  /** 확인을 못 받아 결과를 모르는 거래. 리스의 다음 회차가 round를 넘으면 기록된 것이다 */
-  | { ok: "unsure"; kind: DepositKind; round: number; signature: string; message: string };
+type Last = LastResult;
 
 export function OperatorView() {
   return (
@@ -141,15 +138,14 @@ function OperatorChain() {
   const amountError = amount === null ? "금액은 소수 6자리까지의 USDC 숫자예요." : amount === 0n ? "금액은 0보다 커야 해요. 미입금은 따로 적어요." : null;
 
   const plans = useMemo(() => (snap ? planAll(snap.lease, amount ?? 0n, snap.chainNow, UI_TEXT) : null), [snap, amount]);
-  // 결과를 모르는 거래가 들어갔는지: 리스의 다음 회차가 그 회차를 넘었으면 기록됐다
-  const unsureLanded = last?.ok === "unsure" && !!snap && snap.lease.nextRound > last.round;
+  // 결과를 모르는 거래의 지금 상태: 그 회차가 기록됐는지, 기록 거래가 그 서명인지
+  const unsure: UnsureOutcome | null = last?.ok === "unsure" && snap ? unsureOutcome(last, snap.lease.nextRound, depositTxs.get(last.round)) : null;
 
   const record = useCallback(
     async (kind: DepositKind) => {
       if (!publicKey || !snap || busy.current) return;
       busy.current = true;
-      // 앞 거래의 결과를 아직 모르면 그 회차로만 보낸다. 들어갔으면 RoundMovedError로 멈춰 다음 회차를 잘못 적지 않는다
-      const expectRound = last?.ok === "unsure" && !unsureLanded ? last.round : snap.lease.nextRound;
+      const expectRound = retryRound(last, snap.lease.nextRound);
       setPending(kind);
       setLast(null);
       try {
@@ -172,7 +168,7 @@ function OperatorChain() {
         await refresh();
       }
     },
-    [publicKey, signTransaction, snap, connection, leaseKey, amount, refresh, last, unsureLanded],
+    [publicKey, signTransaction, snap, connection, leaseKey, amount, refresh, last],
   );
 
   if (solanaConfigError) {
@@ -358,13 +354,13 @@ function OperatorChain() {
                     {reason}
                   </p>
                 ) : null}
-                <OpResult last={last} kind={kind} landed={unsureLanded} />
+                <OpResult last={last} kind={kind} unsure={unsure} />
               </article>
             );
           })}
         </section>
       ) : null}
-      {ended ? <OpResult last={last} kind={last?.kind ?? "normal"} landed={unsureLanded} /> : null}
+      {ended ? <OpResult last={last} kind={last?.kind ?? "normal"} unsure={unsure} /> : null}
 
       <p className="note">
         한 번 기록한 회차는 되돌릴 수 없어요. 투자자 화면은 몇 초마다 체인을 다시 읽어 배당·알림·Reserve가 따라 바뀌어요.
@@ -375,12 +371,19 @@ function OperatorChain() {
   );
 }
 
-function OpResult({ last, kind, landed }: { last: Last | null; kind: DepositKind; landed: boolean }) {
+const UNSURE_TEXT: Record<Exclude<UnsureOutcome, "pending">, (round: number) => string> = {
+  mine: (r) => `확인은 늦었지만 이 거래로 ${r}회차가 체인에 기록됐어요. 다음 회차는 새로 고른 뒤 보내요.`,
+  other: (r) => `${r}회차는 다른 거래(다른 창이나 스크립트)로 기록됐어요. 이 거래는 들어가지 않았어요. 아래 기록한 회차 표를 보세요.`,
+  landed: (r) => `${r}회차가 체인에 기록됐어요. 어느 거래로 기록됐는지 찾는 중이에요.`,
+};
+
+function OpResult({ last, kind, unsure }: { last: Last | null; kind: DepositKind; unsure: UnsureOutcome | null }) {
   if (!last || last.kind !== kind) return null;
   if (last.ok === "unsure") {
+    const settled = unsure && unsure !== "pending" ? unsure : null;
     return (
-      <div role="alert" className={`box ${landed ? "green" : "amber"} small`} data-testid="op-unsure">
-        <p>{landed ? `확인은 늦었지만 ${last.round + 1}회차가 체인에 기록됐어요. 다음 회차는 새로 고른 뒤 보내요.` : last.message}</p>
+      <div role="alert" className={`box ${settled === "mine" ? "green" : "amber"} small`} data-testid="op-unsure">
+        <p>{settled ? UNSURE_TEXT[settled](last.round + 1) : last.message}</p>
         <TxLink sig={last.signature} label="보낸 거래" />
       </div>
     );

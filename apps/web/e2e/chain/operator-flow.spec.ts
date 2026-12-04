@@ -31,15 +31,30 @@ const others = Keypair.generate();
 /** 리스와 상관없는 지갑(운영자도 투자자도 아님) */
 const stranger = Keypair.generate();
 
-async function waitForWeb(url: string, ms: number) {
+/** 띄우기 전에 그 포트가 비었는지 본다. 다른 웹이 답하면 그 웹을 이 시험의 웹으로 알고 시험하게 된다 */
+async function assertPortFree(url: string) {
+  const answered = await fetch(url).then(
+    () => true,
+    () => false,
+  );
+  if (answered) throw new Error(`포트 ${PORT}에서 이미 다른 웹이 답한다. 그 웹을 끄거나 WEB_PORT를 바꿔라: ${url}`);
+}
+
+/** 띄운 웹이 뜰 때까지 기다린다. 그 프로세스가 먼저 끝나면(포트가 이미 쓰임 등) 바로 실패한다 */
+async function waitForWeb(url: string, ms: number, proc: ChildProcess) {
+  const state = { exited: proc.exitCode !== null ? `코드 ${proc.exitCode}` : null };
+  proc.once("exit", (code, signal) => (state.exited = `코드 ${code ?? signal}`));
+  const dead = () => new Error(`띄운 next dev가 ${state.exited}로 끝났다(포트 ${PORT}가 이미 쓰이는지 보라). 웹 로그: ${webLog}`);
   const until = Date.now() + ms;
   while (Date.now() < until) {
+    if (state.exited) throw dead();
     let status = 0;
     try {
       status = (await fetch(url)).status;
     } catch {
       // 아직 안 떴다
     }
+    if (state.exited) throw dead();
     if (status >= 200 && status < 300) return;
     if (status >= 500) throw new Error(`웹이 ${status}로 답했다. 웹 로그: ${webLog}`);
     await new Promise((r) => setTimeout(r, 1000));
@@ -49,6 +64,7 @@ async function waitForWeb(url: string, ms: number) {
 
 test.beforeAll(async ({}, info) => {
   info.setTimeout(300_000);
+  await assertPortFree(BASE); // 리스를 만들기 전에 먼저 본다
   const conn = await localConnection(RPC);
   demo = await setupDemoLease(conn, {
     investors: [
@@ -73,7 +89,7 @@ test.beforeAll(async ({}, info) => {
       NEXT_PUBLIC_LEASE_ASSET: demo.lease.address.toBase58(),
     },
   });
-  await waitForWeb(`${BASE}/operator`, 180_000);
+  await waitForWeb(`${BASE}/operator`, 180_000, web);
 });
 
 test.afterAll(() => {
