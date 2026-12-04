@@ -204,7 +204,7 @@ export function claimIx(input: {
   );
 }
 
-/** 누구나: 정상 입금 N회 연속이면 유보분을 배당으로 푼다. 서명 계정이 없다(수수료 낸 지갑만 서명). */
+/** 누구나: 정상 입금 N회 연속이거나 만기면 유보분을 배당으로 푼다. 서명 계정이 없다(수수료 낸 지갑만 서명). */
 export function releaseReserveIx(input: { lease: LeaseRef }): TransactionInstruction {
   const { lease } = input;
   return buildInstruction(

@@ -11,6 +11,8 @@ use crate::{
 
 /// 정상 입금이 정해진 횟수만큼 이어지면 유보 금고 전부를 배당 금고로 옮기고
 /// 보유자 몫(1개당 누적 배당)에 더한다. 투자자는 claim으로 받는다.
+/// 리스 만기(마지막 회차까지 기록됨) 뒤에는 연속 조건 없이 풀 수 있다. 더 올 회차가 없어
+/// 조건을 채울 길이 없으므로, 남은 유보가 금고에 묶이지 않고 투자자에게 돌아간다.
 ///
 /// 서명 권한이 없는 크랭크다: 조건이 맞으면 누구나(투자자 화면의 단추 포함) 부를 수 있어
 /// 발행사가 해제를 임의로 막을 수 없다(HANDOFF 5-2).
@@ -37,8 +39,9 @@ pub struct ReleaseReserve<'info> {
 
 pub fn handle_release_reserve(ctx: Context<ReleaseReserve>) -> Result<()> {
     let lease = &ctx.accounts.lease_asset;
+    let term_ended = lease.next_round >= lease.total_rounds;
     require!(
-        lease.consecutive_normal >= lease.release_after_normal_rounds,
+        lease.consecutive_normal >= lease.release_after_normal_rounds || term_ended,
         LeaseError::ReleaseConditionNotMet
     );
     let amount = lease.reserve_balance;
@@ -83,6 +86,7 @@ pub fn handle_release_reserve(ctx: Context<ReleaseReserve>) -> Result<()> {
         lease_asset: lease.key(),
         amount,
         consecutive_normal: lease.consecutive_normal,
+        term_ended,
     });
     Ok(())
 }

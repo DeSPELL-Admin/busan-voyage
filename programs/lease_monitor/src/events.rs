@@ -49,4 +49,6 @@ pub struct ReserveReleased {
     pub lease_asset: Pubkey,
     pub amount: u64,
     pub consecutive_normal: u32,
+    /// 만기라서 풀렸는지(연속 정상 조건 대신).
+    pub term_ended: bool,
 }

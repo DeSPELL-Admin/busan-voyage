@@ -14,6 +14,8 @@ type LeaseRules = Pick<
   | "tokensSold"
   | "accDividendPerToken"
   | "unitPrice"
+  | "nextRound"
+  | "totalRounds"
 >;
 
 /** 회차 마감일(유닉스 초). */
@@ -63,16 +65,25 @@ export function reserveShare(
   return (lease.reserveBalance * record.tokens) / lease.tokensSold;
 }
 
-/** 해제까지 남은 정상 입금 횟수(0이면 조건 충족). */
+/** 리스 만기인지(마지막 회차까지 기록됨). 만기 뒤에는 연속 조건 없이 Reserve를 풀 수 있다. */
+export function leaseTermEnded(lease: Pick<LeaseRules, "nextRound" | "totalRounds">): boolean {
+  return lease.nextRound >= lease.totalRounds;
+}
+
+/** 해제까지 남은 정상 입금 횟수(0이면 조건 충족. 만기면 늘 0). */
 export function normalRoundsUntilRelease(
-  lease: Pick<LeaseRules, "releaseAfterNormalRounds" | "consecutiveNormal">,
+  lease: Pick<LeaseRules, "releaseAfterNormalRounds" | "consecutiveNormal" | "nextRound" | "totalRounds">,
 ): number {
+  if (leaseTermEnded(lease)) return 0;
   return Math.max(0, lease.releaseAfterNormalRounds - lease.consecutiveNormal);
 }
 
 /** 지금 release_reserve가 성공하는지. */
 export function canReleaseReserve(
-  lease: Pick<LeaseRules, "releaseAfterNormalRounds" | "consecutiveNormal" | "reserveBalance">,
+  lease: Pick<
+    LeaseRules,
+    "releaseAfterNormalRounds" | "consecutiveNormal" | "reserveBalance" | "nextRound" | "totalRounds"
+  >,
 ): boolean {
   return normalRoundsUntilRelease(lease) === 0 && lease.reserveBalance > 0n;
 }

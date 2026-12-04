@@ -426,7 +426,7 @@ export const RAW_IDL = {
     {
       "name": "release_reserve",
       "docs": [
-        "정상 입금 N회 연속이면 유보분을 배당으로 푼다. 누구나 부를 수 있다."
+        "정상 입금 N회 연속이거나 만기면 유보분을 배당으로 푼다. 누구나 부를 수 있다."
       ],
       "discriminator": [
         170,
@@ -813,7 +813,7 @@ export const RAW_IDL = {
     {
       "code": 6011,
       "name": "ReleaseConditionNotMet",
-      "msg": "Reserve can be released only after the required consecutive normal rounds"
+      "msg": "Reserve can be released only after the required consecutive normal rounds or at lease maturity"
     },
     {
       "code": 6012,
@@ -1288,6 +1288,13 @@ export const RAW_IDL = {
           {
             "name": "consecutive_normal",
             "type": "u32"
+          },
+          {
+            "name": "term_ended",
+            "docs": [
+              "만기라서 풀렸는지(연속 정상 조건 대신)."
+            ],
+            "type": "bool"
           }
         ]
       }
