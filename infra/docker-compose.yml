@@ -26,7 +26,16 @@ services:
     environment:
       PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-voyage}:${POSTGRES_PASSWORD:-voyage-local}@db:5432/${POSTGRES_DB:-voyage}
+      # 서버는 쓰지 않는다. 컨테이너 안에서 녹화기(node dist/ais/recorder.js)를 돌릴 때만
       AISSTREAM_API_KEY: ${AISSTREAM_API_KEY:-}
+      # 리플레이. 비우면 서버 기본값(샘플, 60배속, 반복, 1초 갱신)
+      REPLAY_FILE: ${REPLAY_FILE:-}
+      REPLAY_SPEED: ${REPLAY_SPEED:-}
+      REPLAY_LOOP: ${REPLAY_LOOP:-}
+      REPLAY_TICK_MS: ${REPLAY_TICK_MS:-}
+      # POST /api/replay(배속·처음부터) 토큰. 비우면 조작을 모두 거절한다.
+      # REPLAY_TRUST_LOOPBACK은 caddy 뒤에서 켜지 않으므로 넘기지 않는다
+      REPLAY_CONTROL_TOKEN: ${REPLAY_CONTROL_TOKEN:-}
       SOLANA_CLUSTER: ${SOLANA_CLUSTER:-devnet}
       SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
       ORACLE_KEYPAIR_PATH: ${ORACLE_KEYPAIR_PATH:-}

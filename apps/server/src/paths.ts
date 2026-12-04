@@ -6,7 +6,7 @@ import path from "node:path";
  * 다른 곳에 두면 DATA_DIR로 넘긴다(예: 컨테이너).
  */
 export function dataDir(): string {
-  return process.env.DATA_DIR ?? fileURLToPath(new URL("../../../data/", import.meta.url));
+  return process.env.DATA_DIR || fileURLToPath(new URL("../../../data/", import.meta.url));
 }
 
 export const dataPath = (...parts: string[]) => path.join(dataDir(), ...parts);

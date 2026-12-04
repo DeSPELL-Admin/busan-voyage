@@ -26,7 +26,7 @@
 | `POST /api/replay` `{ speed?, restart?, loop? }` | `ReplayStatus` — 배속 바꾸기, 처음부터 다시. 모든 접속자에게 걸리므로 `REPLAY_CONTROL_TOKEN`이 있으면 `Authorization: Bearer`가 맞아야 하고(틀리면 401), 없으면 `REPLAY_TRUST_LOOPBACK=1`일 때 루프백만 받고 그 밖은 403 |
 | `WS /api/ws` | `WsServerMessage` — 접속하면 `snapshot`, 그 뒤 `REPLAY_TICK_MS`마다 `ships` |
 
-리플레이·구역을 못 읽으면 `/api/health`만 살고 나머지는 503이다.
+리플레이·구역을 못 읽으면 `/api/health`만 살고 나머지는 503이다. 빈 환경변수는 없는 것으로 본다(compose가 빈 값을 넘긴다).
 
 ## 환경변수
 
@@ -38,7 +38,7 @@
 | `REPLAY_TICK_MS` | `1000` | WS 갱신 간격 |
 | `REPLAY_CONTROL_TOKEN` | 없음 | `POST /api/replay` 토큰. 배포에서 데모 조작이 필요할 때만 둔다. 값은 레포에 넣지 않는다 |
 | `REPLAY_TRUST_LOOPBACK` | 꺼짐 | `1`이면 토큰 없이 루프백에서 `POST /api/replay`를 받는다. 로컬 개발용. 같은 기계의 역프록시 뒤에서는 켜지 않는다 |
-| `DATA_DIR` | 레포 `data/` | 구역·리플레이 폴더 (컨테이너에서 따로 줄 때) |
+| `DATA_DIR` | 레포 `data/` | 구역·리플레이 폴더. 서버 이미지는 `/app/data`(Dockerfile이 `data/`를 넣는다) |
 | `AISSTREAM_API_KEY` | 없음 | 녹화기(`pnpm record`)만 쓴다. 서버는 쓰지 않는다 |
 
 일별 항해·게이지 데이터를 PostGIS에 두는 일은 아직 하지 않았다. 온체인에는 토큰·입금·분배·유보만 올린다.

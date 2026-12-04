@@ -9,4 +9,5 @@ test-ledger
 .env
 .env.*
 docs
-data/ais-replay
+# 리플레이 샘플은 서버 이미지에 넣고, 녹화본만 뺀다(aisstream 약관 확인 전)
+data/ais-replay/recorded-*
