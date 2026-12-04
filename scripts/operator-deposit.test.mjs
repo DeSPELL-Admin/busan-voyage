@@ -4,10 +4,11 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { Keypair } from "@solana/web3.js";
+import { Keypair, PublicKey } from "@solana/web3.js";
 
 import {
   assertAllowedCluster,
+  base58,
   DEVNET_GENESIS,
   formatUsdc,
   loadKeypair,
@@ -49,7 +50,9 @@ test("메인넷 이름·주소는 연결 전에 거절한다", () => {
 test("제네시스가 메인넷이면 멈추고, 루프백이 아니면 devnet만 받는다", () => {
   assert.throws(() => assertAllowedCluster("http://127.0.0.1:8899/", MAINNET_GENESIS), /메인넷/);
   assert.throws(() => assertAllowedCluster("https://rpc.example.com/", MAINNET_GENESIS), /메인넷/);
-  assert.throws(() => assertAllowedCluster("https://rpc.example.com/", "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY"), /devnet이 아닌/);
+  assert.throws(() => assertAllowedCluster("https://rpc.example.com/", "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY"), /testnet/);
+  assert.throws(() => assertAllowedCluster("http://127.0.0.1:8899/", "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY"), /testnet/);
+  assert.throws(() => assertAllowedCluster("https://rpc.example.com/", "SomeOtherGenesis1111111111111111111111111111"), /devnet이 아닌/);
   assert.equal(assertAllowedCluster("https://rpc.example.com/", DEVNET_GENESIS), "devnet");
   assert.equal(assertAllowedCluster("http://localhost:8969/", "AnyLocalGenesis1111111111111111111111111111"), "로컬 validator");
 });
@@ -153,4 +156,11 @@ test("프로그램이 거절할 리스 상태는 보내기 전에 막는다", ()
   assert.match(unsold.blocker, /청약된 SBL이 없어요/);
   assert.equal(unsold.status, "normal");
   assert.equal(planDeposit(lease(), "normal", 1n, NOW).blocker, null);
+});
+
+test("base58: web3.js 표기와 같다(앞자리 0 포함)", () => {
+  for (const bytes of [new Uint8Array(32), Uint8Array.from([0, 0, 1, ...new Array(29).fill(255)]), Keypair.generate().publicKey.toBytes()]) {
+    assert.equal(base58(bytes), new PublicKey(bytes).toBase58());
+  }
+  assert.equal(base58(Uint8Array.from([0, 0, 0x28, 0x7f, 0xb4, 0xcd])), "11233QC4");
 });

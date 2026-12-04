@@ -25,6 +25,7 @@ import * as sdk from "../packages/client/dist/index.js";
 
 export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+export const TESTNET_GENESIS = "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY";
 const DAY = 86_400;
 const KINDS = ["normal", "late", "missed"];
 const KIND_LABEL = { normal: "정상", late: "지연", missed: "미입금" };
@@ -107,9 +108,12 @@ export function isLoopback(rpcUrl) {
   return host === "127.0.0.1" || host === "localhost" || host === "[::1]";
 }
 
-/** 제네시스 해시로 망을 확인한다. 메인넷이면, 또는 루프백이 아닌데 devnet이 아니면 던진다. */
+/**
+ * 제네시스 해시로 망을 확인한다. 메인넷이면, 루프백이어도 testnet이면(로컬 프록시 뒤), 루프백이 아닌데 devnet이 아니면 던진다.
+ */
 export function assertAllowedCluster(rpcUrl, genesisHash) {
   if (genesisHash === MAINNET_GENESIS) throw new Error("이 RPC는 메인넷이에요. 아무것도 보내지 않고 멈춰요.");
+  if (genesisHash === TESTNET_GENESIS) throw new Error("이 RPC는 testnet이에요. devnet과 로컬 validator만 받아요.");
   if (isLoopback(rpcUrl)) return "로컬 validator";
   if (genesisHash !== DEVNET_GENESIS) {
     throw new Error(`devnet이 아닌 망이에요(제네시스 ${genesisHash}). devnet과 로컬 validator만 받아요.`);
@@ -125,6 +129,24 @@ export function parseUsdc(raw) {
   const units = BigInt(match[1].replaceAll(",", "")) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
   if (units === 0n) throw new Error("--amount는 0보다 커야 해요. 미입금은 missed로 적어요.");
   return units;
+}
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+/** base58(솔라나 서명·주소 표기). 서명을 보내기 전에 찍으려고 쓴다. */
+export function base58(bytes) {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = "";
+  while (n > 0n) {
+    out = B58[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out = "1" + out;
+  }
+  return out;
 }
 
 export const formatUsdc = (units) => {
@@ -257,21 +279,35 @@ async function main(argv) {
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
   const tx = new Transaction({ feePayer: operator.publicKey, blockhash, lastValidBlockHeight }).add(ix);
   tx.sign(operator);
-  const signature = await conn.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed" });
-  console.log(`보냄: ${signature}`);
+  // 서명은 보내기 전에 정해진다. 보내기·확인 어느 쪽이 오류로 끝나도 거래는 들어갔을 수 있다
+  const signature = base58(tx.signature);
+  console.log(`서명: ${signature}`);
   console.log(`탐색기: ${explorerTx(signature, cli.rpcUrl, cluster)}`);
+  const unsure = (e) =>
+    new Error(
+      `${e instanceof Error ? e.message : e}\n거래가 들어갔을 수 있어요. 위 탐색기 링크를 먼저 보고, ` +
+        `다시 돌릴 때는 --round ${plan.round}를 붙이세요(이미 기록됐으면 멈춰요).`,
+      { cause: e },
+    );
+  try {
+    await conn.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed" });
+  } catch (e) {
+    // 사전 시뮬레이션 실패(프로그램 거절)는 거래가 들어가지 않은 것이다. 로그를 그대로 보여 준다
+    if (Array.isArray(e?.logs)) throw e;
+    throw unsure(e);
+  }
+  console.log("보냄. 확인을 기다려요…");
   let result;
   try {
     result = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
   } catch (e) {
-    throw new Error(
-      `확인을 받지 못했어요(${e instanceof Error ? e.message : e}). 거래가 들어갔을 수 있어요. 위 탐색기 링크를 먼저 보고, ` +
-        `다시 돌릴 때는 --round ${plan.round}를 붙이세요(이미 기록됐으면 멈춰요).`,
-    );
+    throw unsure(e);
   }
   if (result.value.err) throw new Error(`거래가 실패했어요: ${JSON.stringify(result.value.err)}`);
   const [recorded] = await sdk.fetchPaymentRounds(conn, lease.address, plan.round + 1, "confirmed").then((rs) => rs.filter((r) => r.round === plan.round));
-  if (recorded) {
+  if (!recorded) {
+    console.log(`확인은 됐지만 회차 #${plan.round} 기록을 아직 읽지 못했어요. 탐색기 링크로 확인하세요.`);
+  } else {
     console.log(`기록됨: 회차 #${recorded.round} ${KIND_LABEL[recorded.status]} · 배당 ${formatUsdc(recorded.toDividend)} · Reserve ${formatUsdc(recorded.toReserve)} · 연속 정상 ${recorded.consecutiveNormal}`);
   }
 }
