@@ -84,6 +84,15 @@ export interface LeaseSnapshot {
   investor: InvestorInfo | null;
   rounds: RoundInfo[];
   reserve: ReserveInfo | null;
+  /** 거래 링크(입금·받기·해제 기록) 찾기 상태. 체인 구현만 채운다(데모는 링크를 바로 안다) */
+  txHistory?: TxHistoryState;
+}
+
+export interface TxHistoryState {
+  /** 아직 찾는 중이거나 다시 찾을 예정 */
+  searching: boolean;
+  /** 마지막 찾기가 실패한 까닭(사람 말). 잠시 뒤 다시 찾는다 */
+  error: string | null;
 }
 
 /** 지갑 어댑터에서 받은 서명 수단. 키는 지갑 안에 있고 화면은 서명만 부탁한다(보내기는 우리 RPC로, lib/solana/send.ts). */

@@ -10,12 +10,12 @@ import type { RoundInfo } from "@/lib/lease/types";
 import { useAlerts } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
 import { TxLink } from "./TxLink";
-import { ActionResult, fmtDate, StatusPill, usd } from "./ui";
+import { ActionResult, fmtDate, MissingTx, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
 
 const DAY = 86_400_000;
 
 export function DividendsView() {
-  const { snap, loading, loadError, pending, act } = useLease();
+  const { snap, loading, loadError, pending, phase, act } = useLease();
   const { connected } = useWallet();
   const { show } = useAlerts();
   const asset = snap?.asset ?? DEMO_ASSET;
@@ -32,7 +32,7 @@ export function DividendsView() {
   const claim = () => act("claim", (src, signer) => src.claim(signer));
   const claimBtn = (label: string, testid: string) => (
     <button type="button" className="btn pri" disabled={pending !== null || waiting <= 0n} onClick={claim} data-testid={testid}>
-      {busy ? "지갑 서명을 기다리는 중…" : label}
+      {busy ? pendingLabel(phase) : label}
     </button>
   );
   const holder = (snap?.investor?.sblBalance ?? 0n) > 0n || rounds.some((r) => r.myPayout > 0n || r.myReserved > 0n);
@@ -59,7 +59,9 @@ export function DividendsView() {
       <div className="sum">
         <div className="pn">
           <span className="small mute">받은 배당</span>
-          <span className="big">{usd(got, dec)}</span>
+          <span className="big" data-testid="claimed-total">
+            {usd(got, dec)}
+          </span>
         </div>
         <div className="pn">
           <span className="small mute">지금 받을 수 있어요</span>
@@ -141,14 +143,23 @@ export function DividendsView() {
                     ) : r.claimed && r.myPayout > 0n ? (
                       <span className="pill normal">받았어요 ✓</span>
                     ) : null}
-                    <TxLink sig={r.depositTx} label="입금 기록" />
-                    <TxLink sig={r.claimTx} label="받기 기록" />
+                    {r.depositTx ? (
+                      <TxLink sig={r.depositTx} label="입금 기록" />
+                    ) : r.status !== "open" ? (
+                      <MissingTx label="입금 기록" quiet />
+                    ) : null}
+                    {r.claimTx ? (
+                      <TxLink sig={r.claimTx} label="받기 기록" />
+                    ) : r.claimed && r.myPayout > 0n ? (
+                      <MissingTx label="받기 기록" quiet />
+                    ) : null}
                   </div>
                 </div>
               </li>
             );
           })}
         </ol>
+        <TxHistoryNote />
         <p className="note">배당과 보관 비율은 솔라나 프로그램이 입금 기록대로 정해요. 운영사도 임의로 바꿀 수 없어요.</p>
       </section>
     </>

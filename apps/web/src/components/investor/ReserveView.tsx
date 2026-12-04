@@ -7,10 +7,10 @@ import Link from "next/link";
 import { DEMO_ASSET } from "@/lib/lease/catalog";
 import { useLease } from "./LeaseProvider";
 import { TxLink } from "./TxLink";
-import { ActionResult, StatusPill, usd } from "./ui";
+import { ActionResult, MissingTx, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
 
 export function ReserveView() {
-  const { snap, loading, loadError, pending, act } = useLease();
+  const { snap, loading, loadError, pending, phase, act } = useLease();
   const { connected } = useWallet();
   const asset = snap?.asset ?? DEMO_ASSET;
   const dec = asset.usdcDecimals;
@@ -73,7 +73,7 @@ export function ReserveView() {
                 onClick={() => act("claim", (src, signer) => src.claim(signer))}
                 data-testid="reserve-claim"
               >
-                {pending === "claim" ? "지갑 서명을 기다리는 중…" : `${usd(claimable, dec)} 받기`}
+                {pending === "claim" ? pendingLabel(phase) : `${usd(claimable, dec)} 받기`}
               </button>
             ) : null}
             <Link className="small" href="/dividends">
@@ -115,7 +115,7 @@ export function ReserveView() {
               onClick={() => act("release", (src, signer) => src.releaseReserve(signer))}
               data-testid="release"
             >
-              {pending === "release" ? "지갑 서명을 기다리는 중…" : "보관분 해제하기"}
+              {pending === "release" ? pendingLabel(phase) : "보관분 해제하기"}
             </button>
           ) : null}
           <ActionResult k="release" okText="보관분이 풀렸어요" />
@@ -158,7 +158,7 @@ export function ReserveView() {
                       <td>
                         {keptPct}%{connected && r.myReserved > 0n ? <span className="small mute"> · {usd(r.myReserved, dec)}</span> : null}
                       </td>
-                      <td>{r.depositTx ? <TxLink sig={r.depositTx} label="입금" /> : <span className="mute">—</span>}</td>
+                      <td>{r.depositTx ? <TxLink sig={r.depositTx} label="입금" /> : <MissingTx />}</td>
                     </tr>
                   );
                 })}
@@ -166,6 +166,7 @@ export function ReserveView() {
             </table>
           </div>
         ) : null}
+        <TxHistoryNote />
         {!anyLate && rounds.length ? <p className="note">아직 늦은 회차가 없어 보관된 몫이 없어요.</p> : null}
         <p className="note">보관 비율은 솔라나 프로그램이 입금 기록에 따라 자동으로 정해요. 운영사도 임의로 바꿀 수 없어요.</p>
       </section>

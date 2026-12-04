@@ -22,6 +22,42 @@ export const fmtDate = (d: Date | null) => (d ? dateFmt.format(d) : "—");
 
 export const usd = (units: bigint, decimals = 6) => `${formatAmount(units, decimals)} USDC`;
 
+/** 거래 단추가 기다리는 동안의 글자. 서명을 받은 뒤에는 「체인에 기록하는 중」(확정과 새 값 읽기까지) */
+export function pendingLabel(phase: "sign" | "record" | null): string {
+  return phase === "record" ? "체인에 기록하는 중…" : "지갑 서명을 기다리는 중…";
+}
+
+/**
+ * 거래 링크가 없을 때 그 자리: 찾는 중인지, 읽지 못했는지. label이 있으면 앞에 붙인다(「입금 기록 · 찾는 중…」).
+ * 찾을 것이 없으면 회차표는 「—」, quiet이면 아무것도 그리지 않는다.
+ */
+export function MissingTx({ label, quiet = false }: { label?: string; quiet?: boolean }) {
+  const { snap } = useLease();
+  const h = snap?.txHistory;
+  const pre = label ? `${label} · ` : "";
+  if (h?.error) {
+    return (
+      <span className="mute small" title={h.error}>
+        {pre}못 읽음 · 다시 찾는 중
+      </span>
+    );
+  }
+  if (h?.searching) return <span className="mute small">{pre}찾는 중…</span>;
+  return quiet ? null : <span className="mute">—</span>;
+}
+
+/** 거래 기록을 읽지 못했을 때 표 아래 한 줄(까닭과 다시 찾는다는 말) */
+export function TxHistoryNote() {
+  const { snap } = useLease();
+  const err = snap?.txHistory?.error;
+  if (!err) return null;
+  return (
+    <p className="note" role="status" data-testid="tx-history-error">
+      온체인 기록 링크를 읽지 못했어요: {err} 잠시 뒤 다시 찾아요.
+    </p>
+  );
+}
+
 /** 단추 아래에 붙는 마지막 거래 결과(거래 링크나 오류) */
 export function ActionResult({ k, okText }: { k: ActionKey; okText: string }) {
   const { last } = useLease();
