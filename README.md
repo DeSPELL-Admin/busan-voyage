@@ -1,47 +1,187 @@
 # Busan Voyage
 
-부산 선박의 스크러버 리스채권을 토큰으로 투자하고, 그 배가 지금 어디서 돈을 버는지 지도에서 보여 주는 투자자 플랫폼.
-부산 블록체인 해커톤 2026 출품작. 맥락과 결정은 [docs/HANDOFF.md](docs/HANDOFF.md).
+> **English summary**
+> - Busan Voyage lets investors buy tokenized scrubber-lease bonds of Busan-based ships on Solana and watch where those ships earn money on a live-style map.
+> - On-chain (Anchor, devnet): subscription with USDC, lease-payment deposits judged on-time / late / missed, a 70/30 payout with an automatic Reserve for late payments, and Reserve release after consecutive on-time payments.
+> - Off-chain: a Fastify server replays real public AIS tracks and judges ECA (emission control area) entry; the economics gauge is an alert only and never changes a payout.
+> - We do not sell securities or hold money. DB Securities (licensed) sells; we are the white-label investor screen and payout-rule tool.
+> - Everything runs on a local validator or devnet. See "가정 vs 실제" for what is assumed (which MMSI is the leased ship, KRW and custody integrations).
 
-## 구조
+부산 선박의 스크러버 리스채권을 토큰(SBL)으로 투자하고, 그 배가 지금 어디서 돈을 버는지 지도에서 보여 주는 투자자 플랫폼.
+부산 블록체인 해커톤 2026 출품작. (내부 맥락 문서: [docs/HANDOFF.md](docs/HANDOFF.md), 3분 시연 순서: [docs/DEMO.md](docs/DEMO.md))
+
+- 배포 주소: **배포 후 기입** (웹 · devnet 프로그램 ID · 시연 영상)
+
+## 부산에 주는 가치
+
+- **해양금융 중심지 부산에 맞는 상품.** 부산항을 모항으로 하는 선박의 장비 리스(스크러버)를 소액 토큰으로 쪼개 투자할 수 있게 한다. 지금은 기관만 하던 선박 금융의 문턱을 낮춘다.
+- **투자자가 믿을 근거를 보여 준다.** 배가 실제로 어디를 다니는지(AIS 항적), 리스료가 제때 들어왔는지, 늦으면 얼마가 어디에 보관되는지를 한 화면에서 확인한다. 규칙과 기록은 온체인에 남아 발행사가 임의로 바꿀 수 없다.
+- **솔라나가 맞는 이유.** 수수료가 낮아 소액 배당을 매달 나눠도 부담이 없고, 솔라나 재단 × DB증권의 해외 STO 트랙과 이어진다.
+- **우리 역할은 도구다.** 증권 판매와 돈 보관은 라이선스가 있는 DB증권이 하고, 우리는 배당·유보 규칙과 투자자 화면을 화이트라벨로 제공한다.
+
+## 우리가 하지 않는 것
+
+- **증권을 팔지 않는다.** 판매 주체는 DB증권이라는 가정이고, 앱의 청약은 devnet 시연용이다.
+- **돈을 보관하지 않는다.** 리스료는 선사가 DB증권 쪽 계좌에 내고, 운영자(DB증권)가 온체인 Vault에 넣는다. 우리는 그 뒤의 배당·유보 규칙만 프로그램으로 둔다.
+- 게이지(경제성)로 배당을 깎지 않는다. 게이지는 알림이다.
+- 범위 밖으로 뺀 것: AI 에이전트 운용, 일드 볼트, 무기한선물, 탄소 오라클, 인덱스 상품, 일별 항해 데이터의 온체인 기록.
+
+## 아키텍처
 
 ```
-Anchor.toml, programs/lease_monitor/   온체인 프로그램 (Anchor 1.2.2). 지금은 anchor init 예시
-tests/                                 프로그램 시험 (ts-mocha, 로컬 validator)
-apps/server/    Fastify. ais · zones · coverage · oracle · jobs · api 모듈을 한 프로세스에
-apps/web/       Next.js 16 (App Router, Tailwind 4). 투자자 화면과 지도
-packages/shared 서버·웹 공용 타입과 경제성 계산(coverage)
-packages/client 프로그램 IDL·TS 클라이언트 자리
-data/           zones.geojson(ECA), ais-replay/, fuel-spread.csv
-infra/          docker-compose.yml, Dockerfile.server, Dockerfile.web, Caddyfile
-scripts/        입금·배분 스크립트 등
-docs/           HANDOFF.md, prototype/busan-voyage-map.html(지도 프로토타입 원본)
+ aisstream.io (실시간, 베타)           ┌──────────────────────────────────────────┐
+        │ 녹화기 pnpm record          │ 서버 apps/server (Fastify, 한 프로세스)   │
+        ▼                             │  ais ─ 리플레이(배속·반복)                │
+ data/ais-replay/*.ndjson ──────────▶ │  zones ─ ECA 판정 (data/zones.geojson)    │
+ (샘플 2척은 레포에 포함)              │  coverage ─ 경제성 게이지 (알림 전용)      │
+                                      │  api ─ GET /api/{ships,zones,replay,health}│
+                                      │        WS  /api/ws,  POST /api/replay      │
+                                      └───────────────┬──────────────────────────┘
+                                                      │ 배 위치·항적·ECA·게이지
+                                                      ▼
+ ┌─────────────────────────────┐  청약·배당 받기·해제   ┌──────────────────────────┐
+ │ 온체인 lease_monitor (Anchor)│◀──── 지갑 서명 ─────│ 웹 apps/web (Next.js 16)  │
+ │ LeaseAsset · Vault · Reserve │                     │  지도 · 청약 · 배당 · Reserve │
+ │ InvestorRecord (화이트리스트) │───── 계정 읽기 ────▶│  · 알림 모달                 │
+ └──────────────▲──────────────┘                     └──────────────────────────┘
+                │ 리스료 입금 (정상/지연/미입금 판정)
+        운영자(DB증권) — 콘솔 대신 스크립트 (migrations/deploy.ts)
 ```
 
-## 로컬 개발
+- **온체인은 돈과 규칙만.** 토큰, 입금, 배당, 유보만 올리고, 일별 항해·게이지 데이터는 서버가 가진다.
+- **지도와 돈은 따로 움직인다.** 배의 위치와 게이지는 서버(AIS)에서, 배당과 Reserve는 체인에서 읽는다.
+- `packages/shared`는 서버·웹 공용 타입과 경제성 계산, `packages/client`는 프로그램 IDL과 TS 클라이언트다.
 
-Node 24, pnpm 10.
+### 핵심 규칙
+
+| 회차 상황 | 즉시 배당 | Reserve |
+|---|---|---|
+| 정상 입금 | 100% | 0% |
+| 지연 입금(마감 뒤 7일 넘김) | 70% | 30% |
+| 미입금 | 0% | 유지 |
+
+- 정상 입금이 2회 연속이면 `release_reserve`로 보관분을 투자자에게 돌려준다. (비율·일수·N은 데모용 값이고 `programs/lease_monitor/src/constants.rs` 한 곳에 있다.)
+- 경제성 게이지 = 스크러버 가동 비율 × 연료 소모량 × (저유황유 − 고유황유 가격차) ÷ 일 리스료. 구간은 안전 2.0 이상 / 주의 1.0~2.0 / 위험 1.0 미만. 배출규제해역(ECA) 안에서는 개방형 스크러버를 못 써 0×가 된다. 게이지는 알림용이라 **배당을 바꾸지 않는다.**
+
+## 가정 vs 실제
+
+| 실제로 만드는 것 | 가정 |
+|---|---|
+| 공개 AIS 녹화 데이터로 움직이는 실제 항적(리플레이) | 어떤 실제 배(MMSI)가 리스 선박인지. 샘플 파일의 이름·MMSI는 가짜다 |
+| devnet 프로그램 + USDC로 청약·배당·유보 | 원화, 예탁원 인프라, DB증권 판매 연동 |
+| 경제성 계산 로직 | 연료 소모량, 가격차(고정 $120/t), 리스료 수치 |
+| ECA 판정 | ECA 폴리곤은 단순화한 사각형이다 |
+
+그 밖에 알아 둘 것: 데모 리스는 0회차 마감을 과거로 두어 지연·미입금을 기다리지 않고 기록한다. 운영 콘솔은 화면 없이 스크립트로 대신한다. 실제 지갑(Phantom 등)과 devnet 배포본은 아직 사람이 확인하지 않았다.
+
+## 실행 방법
+
+필요한 것: Node 24 이상, pnpm 10, Rust(rustup), Solana CLI(Agave), Anchor 1.2.2(avm). 설치는 https://www.anchor-lang.com/docs/installation
+
+운영자 지갑은 `~/.config/solana/id.json`(없으면 `solana-keygen new`)이다. 아래 명령은 레포 루트에서 순서대로 친다.
+처음 보는 사람이 가장 빨리 확인하려면 [1~3단계](#1-설치와-빌드)만으로 서버와 지도가 뜬다(체인 없이 데모 모드). 체인까지 보려면 4~6단계를 더한다.
+
+### 1. 설치와 빌드
 
 ```bash
-pnpm install
-pnpm build          # shared → client → server, web
-pnpm test
-pnpm dev:server     # :4000, DATABASE_URL 없으면 db: "down"으로 뜬다
-pnpm dev:web        # :3000, /api는 :4000으로 넘긴다
+pnpm install --frozen-lockfile
+pnpm -r build        # shared → client → server · web. packages/client/dist가 생긴다
 ```
 
-## 온체인 프로그램
-
-Rust(rustup), Solana CLI(Agave), Anchor 1.2.2(avm). 설치는 https://www.anchor-lang.com/docs/installation
+### 2. 서버 (AIS 리플레이)
 
 ```bash
-anchor keys sync    # 처음 한 번: target/deploy 키파일로 declare_id!와 Anchor.toml을 맞춘다
-anchor build
-anchor test --validator legacy   # solana-test-validator를 띄우고 tests/*.ts를 돌린다
-                                 # (기본값 surfpool은 따로 설치해야 한다)
+pnpm dev:server      # :4000. DATABASE_URL이 없으면 /api/health가 db:"down"으로 뜨고, 리플레이는 그대로 된다
+curl localhost:4000/api/ships     # 배 2척과 위치
 ```
 
-프로그램 키파일(`target/deploy/*-keypair.json`)과 지갑 키는 커밋하지 않는다. devnet 배포는 사람이 한다.
+기본은 `data/ais-replay/sample.ndjson`을 60배속으로 반복한다. `REPLAY_SPEED=600 pnpm dev:server`처럼 바꾼다.
+
+### 3. 웹 (지도)
+
+```bash
+pnpm dev:web         # :3000. /api는 :4000 서버로 넘어간다
+```
+
+http://localhost:3000 을 열면 지도 첫 화면에 서버가 보낸 배 2척이 뜬다. 체인 환경변수가 없으면 청약·배당 화면은 데모 모드다(거래를 보내지 않는다).
+
+### 4. 프로그램 빌드와 로컬 validator
+
+```bash
+anchor build         # target/deploy/lease_monitor.so
+solana-test-validator --reset --ledger /tmp/bv-ledger \
+  --bpf-program mq4CWMh5nD5MfBPtBN6HhDczE6FqxRfrR8hqG9sGM5d target/deploy/lease_monitor.so
+```
+
+`anchor keys sync`는 하지 않는다. 프로그램 ID는 `programs/lease_monitor/src/lib.rs`와 SDK에 고정돼 있고, 로컬은 위처럼 그 ID로 .so를 올린다. validator 포트가 다른 일과 겹치면 `--rpc-port 8979 --gossip-port 8030 --faucet-port 9030 --dynamic-port-range 8300-8400`을 더하고, 아래 명령의 주소를 맞춘다.
+
+### 5. 리스 만들기와 투자자 등록 (새 터미널)
+
+```bash
+RPC=http://127.0.0.1:8899
+solana airdrop 10 -u $RPC                            # 운영자 SOL
+solana-keygen new --no-bip39-passphrase -o /tmp/bv-usdc.json     # 시험 USDC 민트 키(커밋하지 않음)
+spl-token --url $RPC create-token --decimals 6 /tmp/bv-usdc.json
+LEASE_INIT=1 LEASE_USDC_MINT=$(solana-keygen pubkey /tmp/bv-usdc.json) LEASE_INVESTORS=<투자자 지갑 주소> \
+  anchor migrate --provider.cluster $RPC
+```
+
+마지막 명령이 리스 자산을 만들고 투자자를 화이트리스트에 올린 뒤 `leaseAsset` 주소를 표로 보여 준다. 환경변수를 안 주고 돌리면 읽기만 한다(옵션은 `migrations/deploy.ts` 머리 주석).
+투자자 지갑이 청약에 낼 시험 USDC는 `spl-token create-account`와 `spl-token mint`로 넣는다.
+
+### 6. 웹을 체인에 붙이기
+
+3단계의 웹을 끄고, 5단계에서 나온 `leaseAsset` 주소로 다시 띄운다. `NEXT_PUBLIC_` 값은 웹을 띄우거나 빌드할 때 번들에 박힌다.
+
+```bash
+NEXT_PUBLIC_LEASE_SOURCE=chain NEXT_PUBLIC_LEASE_ASSET=<leaseAsset> \
+NEXT_PUBLIC_SOLANA_CLUSTER=localnet NEXT_PUBLIC_SOLANA_RPC_URL=$RPC pnpm dev:web
+```
+
+청약 화면 머리글에 「로컬 · 지갑 연결 전」이 뜨고 다음 배당일이 만든 리스의 날짜로 나오면 체인 모드다. 운영자 입금(정상·지연·미입금)은 [apps/web/e2e/chain/localnet.ts](apps/web/e2e/chain/localnet.ts)가 스크립트로 넣는다.
+
+### 시험
+
+```bash
+pnpm -r test                     # shared · client · server · web 단위 시험
+pnpm -C apps/web lint
+anchor test --validator legacy   # 프로그램 시험. solana-test-validator를 띄우고 tests/*.ts를 돌린다
+pnpm -C apps/web e2e             # 투자자 화면(데모 모드). 체인 모드·시험 지갑은 apps/web/e2e/README.md
+```
+
+프로그램 키파일(`target/deploy/*-keypair.json`)과 지갑 키는 커밋하지 않는다. **devnet 배포는 사람이 한다.**
+
+### 발표자용: 리플레이 배속 조작
+
+배포 화면에는 배속 단추가 없다(멈춤·재생과 지금 속도 표시만). 발표자는 서버의 토큰으로 스크립트를 쓴다.
+
+```bash
+node --env-file=<토큰 파일> scripts/replay-speed.mjs 3600 --restart   # 1시간/초로 처음부터
+REPLAY_API=https://<도메인> node scripts/replay-speed.mjs               # 지금 상태만 보기
+```
+
+## 환경변수
+
+값과 키는 레포에 없다. 이름과 설명만 적는다. 서버·compose용은 [.env.example](.env.example)에 모두 있다.
+
+| 이름 | 어디 | 설명 |
+|---|---|---|
+| `PORT` | 서버 | 서버 포트(기본 4000) |
+| `DATABASE_URL` | 서버 | PostGIS. 없으면 `db: "down"`으로 뜨고 리플레이는 된다 |
+| `REPLAY_FILE` `REPLAY_SPEED` `REPLAY_LOOP` `REPLAY_TICK_MS` | 서버 | 리플레이 파일·배속·반복·WS 주기. 비우면 샘플, 60배속, 반복, 1000ms |
+| `REPLAY_CONTROL_TOKEN` | 서버, 발표자 기계 | `POST /api/replay`(배속·처음부터)용 토큰. 비우면 조작을 거절한다 |
+| `REPLAY_TRUST_LOOPBACK` | 서버 | 1이면 토큰 없이 같은 기계 요청을 받는다. 로컬 개발 전용 |
+| `REPLAY_API` | 발표자 기계 | `scripts/replay-speed.mjs`가 부를 서버 주소(기본 `http://localhost:4000`) |
+| `AISSTREAM_API_KEY` | 녹화기 | aisstream.io 키. 녹화기(`pnpm -C apps/server record`)만 쓴다 |
+| `SOLANA_CLUSTER` `SOLANA_RPC_URL` `ORACLE_KEYPAIR_PATH` | 서버 | 솔라나 연결과 운영자 키파일 경로(키는 이미지·레포에 넣지 않는다) |
+| `API_ORIGIN` | 웹 dev | 로컬 dev가 `/api`를 넘길 서버 주소(기본 `http://localhost:4000`) |
+| `NEXT_PUBLIC_API_BASE` | 웹 빌드 | 지도가 부르는 서버 주소. 비우면 같은 출처 `/api` |
+| `NEXT_PUBLIC_REPLAY_CONTROLS` | 웹 빌드 | 배속 단추. 비우면 dev는 켜고 배포 빌드는 끈다 |
+| `NEXT_PUBLIC_LEASE_SOURCE` | 웹 빌드 | `chain`이면 lease_monitor를 읽고 거래를 보낸다. 없으면 데모 모드 |
+| `NEXT_PUBLIC_LEASE_ASSET` | 웹 빌드 | 리스 자산 주소(`anchor migrate` 출력의 `leaseAsset`). chain일 때 필요 |
+| `NEXT_PUBLIC_SOLANA_CLUSTER` `NEXT_PUBLIC_SOLANA_RPC_URL` | 웹 빌드 | `devnet`(기본)·`localnet`과 RPC 주소. 메인넷 주소는 거절한다 |
+| `LEASE_INIT` `LEASE_USDC_MINT` `LEASE_INVESTORS` 외 `LEASE_*` | `anchor migrate` | 리스 만들기 옵션. `migrations/deploy.ts` 머리 주석 |
+| `SITE_ADDRESS` `HTTP_PORT` `HTTPS_PORT` `POSTGRES_*` | compose | caddy 도메인·포트, DB 계정 |
 
 ## docker compose (db · server · web · caddy)
 
@@ -52,5 +192,39 @@ docker compose --env-file .env -f infra/docker-compose.yml up --build
 curl localhost/api/health   # {"ok":true,"db":"up"}
 ```
 
-caddy가 `/api/*`는 server로, 나머지는 web으로 보낸다. `SITE_ADDRESS`에 도메인을 넣으면 HTTPS 인증서를 자동으로 받는다.
-오라클 키는 이미지·레포에 넣지 않고 VM의 파일이나 Secret Manager로 넘긴다(`ORACLE_KEYPAIR_PATH`).
+caddy가 `/api/*`는 server로, 나머지는 web으로 보낸다. `SITE_ADDRESS`에 도메인을 넣으면 HTTPS 인증서를 자동으로 받는다. 오라클 키는 이미지·레포에 넣지 않고 VM의 파일이나 Secret Manager로 넘긴다(`ORACLE_KEYPAIR_PATH`).
+
+## 3분 데모 (요약)
+
+순서·할 말·미리 준비할 상태는 [docs/DEMO.md](docs/DEMO.md).
+
+1. **지도 투어**: 부산항 → 리스 선박 → ECA.
+2. **청약**: 지갑 연결 → devnet USDC로 SBL 토큰 받기.
+3. **ECA 진입**: 배가 규제해역에 들어가 게이지가 0×로 떨어지고 「배당 변화 없어요」 알림이 뜬다(게이지 ≠ 배당 기준).
+4. **정상 입금**: 운영자가 리스료를 넣으면 100% 배당, 투자자가 받는다.
+5. **지연 입금**: 다음 회차가 늦으면 70/30으로 나뉘고 Reserve 화면에 보관분이 보인다.
+6. **회복**: 정상 입금이 이어지면 `release_reserve`로 보관분을 지급한다.
+
+## 예상 질문
+
+- **DB증권이랑 겹치지 않나?** 판매와 돈 보관은 DB증권이 한다. 우리는 투자자 화면과 배당 규칙 툴(화이트라벨)이다.
+- **진짜 배 데이터인가?** 공개 AIS의 실제 항적이다. 어떤 배가 리스 선박인지만 가정이다. (레포의 샘플 2척은 가짜 MMSI의 항로 보간본이다.)
+- **게이지가 떨어지면 배당도 깎이나?** 아니요. 배당은 실제 입금 기준이고, 게이지는 알림이다.
+- **왜 블록체인인가?** 유보·해제 규칙을 임의로 바꿀 수 없고, 기록이 공개되며, 소액 배당을 자주 나눠도 된다. 솔라나 해외 STO 트랙과 맞는다.
+- **법적으로 가능한가?** 국내는 2027년 2월 STO 법 시행 이후 증권사를 통해서 가능하다. 지금 데모는 devnet 시뮬레이션이다.
+
+## 레포 구조
+
+```
+Anchor.toml, programs/lease_monitor/   온체인 프로그램 (Anchor 1.2.2)
+migrations/deploy.ts                   anchor migrate가 부르는 리스 만들기·투자자 등록
+tests/                                 프로그램 시험 (ts-mocha, 로컬 validator)
+apps/server/    Fastify. ais · zones · coverage · oracle · jobs · api 모듈을 한 프로세스에
+apps/web/       Next.js 16 (App Router, Tailwind 4). 지도와 투자자 화면, e2e 시험
+packages/shared 서버·웹 공용 타입과 경제성 계산(coverage)
+packages/client 프로그램 IDL과 TS 클라이언트(SDK)
+data/           zones.geojson(ECA), ais-replay/, fuel-spread.csv(아직 없음)
+infra/          docker-compose.yml, Dockerfile.server, Dockerfile.web, Caddyfile
+scripts/        replay-speed.mjs(발표자용 배속 조작)
+docs/           DEMO.md(촬영 순서), HANDOFF.md(내부 맥락), prototype/(지도 프로토타입 원본)
+```
