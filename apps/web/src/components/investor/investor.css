@@ -116,13 +116,15 @@
 .iv .steps i{width:34px;height:34px;border-radius:50%;border:2.5px solid var(--ink);background:#fff;display:grid;place-items:center;font:15px var(--font-jua),sans-serif;font-style:normal}
 .iv .steps i.on{background:var(--gold)}
 .iv .tbl{overflow-x:auto;border-radius:12px}
+.iv .tbl th:first-child,.iv .tbl td:first-child{white-space:nowrap}
 .iv table{width:100%;min-width:560px;border-collapse:collapse;font-size:15px}
 .iv th{text-align:left;font-weight:400;font-size:13px;color:var(--mute);padding:8px;border-bottom:2px solid var(--line)}
 .iv td{padding:12px 8px;border-bottom:1px dashed var(--line);font-variant-numeric:tabular-nums}
 .iv tr:last-child td{border-bottom:0}
 
 /* 대화상자(튜토리얼·지갑·알림) */
-.ivd{border:0;padding:0;background:none;max-width:min(560px,calc(100vw - 24px));width:100%;color:var(--ink);font:16px/1.6 var(--font-gowun),system-ui,sans-serif;overflow:visible}
+/* Tailwind preflight가 margin:0으로 dialog 가운데 맞춤을 지우므로 margin:auto를 되돌린다. 키가 작은 화면에서는 안에서 스크롤 */
+.ivd{margin:auto;border:0;padding:0 0 6px;background:none;max-width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);width:100%;color:var(--ink);font:16px/1.6 var(--font-gowun),system-ui,sans-serif;overflow:auto}
 .ivd::backdrop{background:rgba(31,33,82,.55)}
 .ivd .pn{padding:22px;display:grid;gap:14px;max-height:calc(100vh - 40px);overflow:auto}
 .ivd .dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}

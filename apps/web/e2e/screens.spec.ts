@@ -13,7 +13,9 @@ test("데모: 튜토리얼 → 지갑 연결 → 청약 → 배당 받기 → Re
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
   const shot = async (name: string) => {
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png`, fullPage: true });
+    if (!SHOTS) return;
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" }); // next dev 표시는 찍지 않는다
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png`, fullPage: true });
   };
   // 서버(/api/ships)는 이 시험에서 띄우지 않으니 빈 목록으로 답한다
   await page.route("**/api/ships", (r) => r.fulfill({ json: { replay: null, ships: [] } }));

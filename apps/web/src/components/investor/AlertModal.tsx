@@ -78,10 +78,11 @@ function copyFor(alert: InvestorAlert, asset: AssetInfo): Copy {
       return {
         badge: "미입금",
         title: `${alert.round}회차 리스료가 들어오지 않았어요`,
-        why: "마감일이 지났는데 선사의 리스료 입금 기록이 없어요.",
-        now: "입금 기록이 생기면 바로 배당 화면에 반영돼요.",
-        mine: { changed: true, head: "이번 회차 배당은 입금될 때까지 없어요.", body: "배당은 실제로 들어온 리스료에서만 나가요." },
-        next: [`늦게라도 들어오면 지연 규칙대로 배당의 ${keep}%가 보관돼요.`, "선사가 리스료를 끝내 내지 못하면 원금 손실이 생길 수 있어요."],
+        // 프로그램은 마감 + 유예가 지난 회차를 금액 0으로 한 번 기록하고 끝낸다. 같은 회차에 나중 입금은 없다(DES-868)
+        why: `마감 뒤 ${asset.lateAfterDays}일이 지나도록 선사의 리스료가 들어오지 않아, 이 회차를 미입금으로 기록했어요.`,
+        now: `보관 중인 Reserve는 그대로 있어요. 해제에 필요한 연속 정상 입금(${asset.releaseAfterNormal}번)은 처음부터 다시 세요.`,
+        mine: { changed: true, head: "이번 회차 배당은 없어요.", body: "배당은 실제로 들어온 리스료에서만 나가요. 이미 받은 배당과 보관 중인 내 몫은 줄지 않아요." },
+        next: [`다음 회차부터 정상 입금이 ${asset.releaseAfterNormal}번 이어지면 보관분이 풀려요.`, "선사가 리스료를 끝내 내지 못하면 원금 손실이 생길 수 있어요."],
       };
   }
 }

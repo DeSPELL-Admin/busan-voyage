@@ -1,6 +1,6 @@
 "use client";
 
-// 청약 화면(와이어프레임 B). 원화로 금액을 받아 데모 환율로 devnet USDC로 바꿔 subscribe를 보낸다.
+// 청약 화면(와이어프레임 B). 원화로 금액을 받아 데모 환율로 시험 USDC(devnet·로컬)로 바꿔 subscribe를 보낸다.
 import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useId, useState } from "react";
@@ -8,7 +8,11 @@ import { DEMO_ASSET, shipLabel } from "@/lib/lease/catalog";
 import { ANNUAL_LIMIT_KRW, DEMO_KRW_PER_USDC, formatAmount, krwToUsdcUnits, parseAmount, usdcUnitsToKrw } from "@/lib/money";
 import { useAlerts, type ShipStatus } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
+import { clusterLabel, solanaConfig } from "@/lib/solana/config";
 import { ActionResult, fmtDate } from "./ui";
+
+/** 결제에 쓰는 시험 USDC가 있는 망(devnet·로컬) */
+const NET_USDC = `${clusterLabel(solanaConfig.cluster)} USDC`;
 
 const won = new Intl.NumberFormat("ko-KR");
 const QUICK = [100_000, 500_000, 1_000_000];
@@ -74,7 +78,7 @@ export function SubscribeView() {
                     : soldOut
                       ? "남은 모집 수량보다 많아요."
                       : short
-                        ? "devnet USDC 잔액이 모자라요."
+                        ? `${NET_USDC} 잔액이 모자라요.`
                         : null;
 
   async function pay() {
@@ -185,7 +189,7 @@ export function SubscribeView() {
               </>
             ) : (
               <>
-                SBL 1개 = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC. 데모는 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 devnet USDC로
+                SBL 1개 = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC. 데모는 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 {NET_USDC}로
                 결제해요.
               </>
             )}
@@ -246,7 +250,7 @@ export function SubscribeView() {
             </p>
           ) : null}
           <p className="note" style={{ textAlign: "center" }}>
-            DB증권 계좌에서 결제돼요. 데모에서는 devnet USDC가 지갑에서 빠져나가요.
+            DB증권 계좌에서 결제돼요. 데모에서는 {NET_USDC}가 지갑에서 빠져나가요.
           </p>
           {received !== null ? (
             <div className="box green" role="status">
