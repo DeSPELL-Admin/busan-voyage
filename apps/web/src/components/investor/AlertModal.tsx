@@ -1,0 +1,165 @@
+"use client";
+
+// 알림 모달 본문(와이어프레임 C). 「왜? / 지금은? / 내 배당」 세 칸.
+// 경제성 알림(ECA·게이지)은 배당이 그대로라 「변화 없어요」, 입금 지연·미입금은 이번 회차 배당이 어떻게 바뀌는지 보인다.
+import Link from "next/link";
+import { useState } from "react";
+import type { InvestorAlert } from "@/lib/alerts";
+import { shipByMapId } from "@/lib/lease/catalog";
+import type { AssetInfo } from "@/lib/lease/types";
+import { formatAmount } from "@/lib/money";
+
+/** 받침 있으면 a, 없으면 b(이/가, 은/는) */
+export function josa(word: string, a: string, b: string): string {
+  const c = word.charCodeAt(word.length - 1);
+  if (c < 0xac00 || c > 0xd7a3) return `${a}(${b})`;
+  return (c - 0xac00) % 28 ? a : b;
+}
+
+interface Copy {
+  badge: string;
+  title: string;
+  why: string;
+  now: string;
+  mine: { changed: boolean; head: string; body: string };
+  next: string[];
+}
+
+function copyFor(alert: InvestorAlert, asset: AssetInfo): Copy {
+  const keep = asset.reserveBps / 100;
+  const usd = (u: bigint) => `${formatAmount(u, asset.usdcDecimals)} USDC`;
+  const unchanged = { changed: false, head: "변화 없어요.", body: "배당은 실제 리스료 입금 기록으로만 결정돼요." };
+  const lateRule = `리스료가 마감 뒤 ${asset.lateAfterDays}일을 넘겨 들어오면, 그때 그 회차 배당의 ${keep}%가 보관돼요.`;
+  switch (alert.kind) {
+    case "eca": {
+      const ship = shipByMapId(alert.shipId)?.name ?? `선박 ${alert.shipId}`;
+      return {
+        badge: "경보 · 주의",
+        title: `${ship}${josa(ship, "이", "가")} 배출규제해역(${alert.zoneName})에 들어갔어요`,
+        why: `${alert.zoneName}${josa(alert.zoneName, "은", "는")} 황이 적은 비싼 연료만 써야 하는 바다예요. 여기서는 스크러버를 켤 수 없어 값싼 연료로 아끼던 돈이 0이 돼요. 그래서 오늘 경제성 게이지가 0×예요.`,
+        now: "배는 계획한 항로대로 가고 있고, 선사의 리스료 입금 기록에는 변화가 없어요.",
+        mine: unchanged,
+        next: [
+          "해역을 벗어나면 게이지가 다시 올라가요.",
+          "이런 날이 오래 이어지면 선사가 스크러버로 아끼는 돈이 줄어, 리스료를 내기 빠듯해질 수 있어요.",
+          lateRule,
+        ],
+      };
+    }
+    case "gauge": {
+      const ship = shipByMapId(alert.shipId)?.name ?? `선박 ${alert.shipId}`;
+      return {
+        badge: "경보 · 주의",
+        title: `${ship}의 경제성 게이지가 위험 구간이에요`,
+        why: `스크러버로 아끼는 연료비가 그날 리스료의 ${alert.coverage.toFixed(1)}배에 그쳐요. 연료 값 차이가 줄었거나 배가 덜 움직이면 이래요.`,
+        now: "선사의 리스료 입금 기록에는 변화가 없어요. 게이지는 미리 알려 주는 경보예요.",
+        mine: unchanged,
+        next: ["연료 값 차이가 다시 벌어지거나 배가 더 달리면 게이지가 올라가요.", "위험 구간이 오래 이어지면 리스료를 내기 빠듯해질 수 있어요.", lateRule],
+      };
+    }
+    case "late":
+      return {
+        badge: "입금 지연",
+        title: `${alert.round}회차 리스료가 ${alert.daysLate !== null ? `${alert.daysLate}일 ` : ""}늦게 들어왔어요`,
+        why: `선사가 마감일 뒤 ${asset.lateAfterDays}일을 넘겨 리스료를 냈어요. 규칙에 따라 이번 회차 내 배당의 ${keep}%를 Reserve에 보관해요.`,
+        now: `리스료는 들어왔어요. 정상 입금이 ${asset.releaseAfterNormal}번 이어지면 보관분이 풀려요.`,
+        mine: {
+          changed: true,
+          head: `이번 회차는 ${usd(alert.myPayout)} 바로 받고, ${usd(alert.myReserved)} 보관돼요.`,
+          body: "보관 비율은 솔라나 프로그램이 입금 기록대로 정해요. 운영사도 임의로 바꿀 수 없어요.",
+        },
+        next: [
+          "다음 회차도 늦으면 그 회차 배당도 같은 비율로 보관돼요.",
+          `정상 입금이 ${asset.releaseAfterNormal}번 이어지면 누구나 해제를 부를 수 있고, 풀린 몫은 Reserve 화면에서 받아요.`,
+          "선사가 리스료를 끝내 내지 못하면 원금 손실이 생길 수 있어요.",
+        ],
+      };
+    case "missed":
+      return {
+        badge: "미입금",
+        title: `${alert.round}회차 리스료가 들어오지 않았어요`,
+        why: "마감일이 지났는데 선사의 리스료 입금 기록이 없어요.",
+        now: "입금 기록이 생기면 바로 배당 화면에 반영돼요.",
+        mine: { changed: true, head: "이번 회차 배당은 입금될 때까지 없어요.", body: "배당은 실제로 들어온 리스료에서만 나가요." },
+        next: [`늦게라도 들어오면 지연 규칙대로 배당의 ${keep}%가 보관돼요.`, "선사가 리스료를 끝내 내지 못하면 원금 손실이 생길 수 있어요."],
+      };
+  }
+}
+
+export function AlertBody({ alert, asset, titleId, onClose }: { alert: InvestorAlert; asset: AssetInfo; titleId: string; onClose: () => void }) {
+  const c = copyFor(alert, asset);
+  const [basis, setBasis] = useState(false);
+  const econ = alert.kind === "eca" || alert.kind === "gauge";
+  return (
+    <div className="pn" data-testid="alert-modal" data-alert-kind={alert.kind}>
+      <div className="dh">
+        <div style={{ display: "grid", gap: 8 }}>
+          <span className={`badge ${alert.kind}`}>{c.badge}</span>
+          <h2 id={titleId}>{c.title}</h2>
+        </div>
+        <button type="button" className="x" aria-label="알림 닫기" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="three">
+        <div>
+          <b>왜?</b>
+          <p>{c.why}</p>
+        </div>
+        <div>
+          <b>지금은?</b>
+          <p>{c.now}</p>
+        </div>
+        <div>
+          <b>내 배당</b>
+          <div className={`mine${c.mine.changed ? " changed" : ""}`}>
+            <b className="j" style={{ fontWeight: 400 }}>
+              {c.mine.head}
+            </b>
+            <p>{c.mine.body}</p>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3 style={{ fontSize: 17, marginBottom: 4 }}>앞으로 일어날 수 있는 일</h3>
+        <ol>
+          {c.next.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ol>
+      </div>
+      {econ && basis ? (
+        <div className="small" style={{ background: "#fff", border: "2px solid var(--line)", borderRadius: 14, padding: 12 }}>
+          <b className="j" style={{ fontWeight: 400 }}>
+            경제성 게이지 계산
+          </b>
+          <p>
+            게이지 = 스크러버를 켠 시간 비율 × 하루 연료 사용량 × (저유황유 − 고유황유 값 차이) ÷ 하루치 리스료. 1×면 아낀 연료비로 그날 리스료를 딱 낼 수
+            있다는 뜻이에요. 배출규제해역 안에서는 스크러버를 못 켜서 0×예요.
+          </p>
+        </div>
+      ) : null}
+      <div className="acts">
+        {econ ? (
+          <>
+            <button type="button" className="btn" aria-expanded={basis} onClick={() => setBasis((b) => !b)}>
+              계산 근거 {basis ? "접기" : "보기"}
+            </button>
+            <Link className="btn pri" href="/" onClick={onClose}>
+              지도에서 배 보기
+            </Link>
+          </>
+        ) : (
+          <>
+            <Link className="btn" href="/reserve" onClick={onClose}>
+              Reserve 보기
+            </Link>
+            <Link className="btn pri" href="/dividends" onClick={onClose}>
+              배당 내역 보기
+            </Link>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

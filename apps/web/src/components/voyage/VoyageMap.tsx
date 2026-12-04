@@ -1,11 +1,26 @@
 "use client";
 
 // 메인 지도: 작은 3D 지구 위의 리스 선박. 패널 뼈대는 여기서 그리고, 내용과 캔버스는 engine.ts가 채운다.
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { MapWalletPill } from "../investor/MapWalletPill";
 import "./voyage.css";
 
 export function VoyageMap() {
   const root = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
+  // 선박 패널의 「추가 청약」(engine.ts가 그림)을 청약 화면으로 잇는다
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const go = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest("#sub")) router.push("/subscribe");
+    };
+    el.addEventListener("click", go);
+    return () => el.removeEventListener("click", go);
+  }, [router]);
 
   useEffect(() => {
     const el = root.current;
@@ -34,10 +49,10 @@ export function VoyageMap() {
           Busan Voyage<small>스크러버 리스 모니터</small>
         </h1>
         <nav aria-label="화면">
-          <button className="on" aria-current="page">항해 지도</button>
-          <button>내 포트폴리오</button>
-          <button>배당 내역</button>
-          <button>공시</button>
+          <Link className="on" href="/" aria-current="page">항해 지도</Link>
+          <Link href="/subscribe">청약</Link>
+          <Link href="/dividends">배당 내역</Link>
+          <Link href="/reserve">Reserve</Link>
         </nav>
       </header>
 
@@ -54,7 +69,7 @@ export function VoyageMap() {
           <button data-r="600" className="on" aria-label="10분/초">▶▶<span className="u"> 10분/초</span></button>
           <button data-r="3600" aria-label="1시간/초">▶▶▶<span className="u"> 1시간/초</span></button>
         </div>
-        <span className="wal">devnet · 7xK…9fQ</span>
+        <MapWalletPill />
       </div>
 
       <aside id="fleet" className="fp">
