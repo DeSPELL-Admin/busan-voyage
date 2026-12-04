@@ -1,0 +1,19 @@
+# 빌드 컨텍스트는 레포 루트 (infra/docker-compose.yml의 context: ..)
+FROM node:24-alpine AS build
+RUN npm i -g pnpm@10.28.1
+WORKDIR /repo
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/server ./apps/server
+RUN pnpm install --frozen-lockfile --filter @busan-voyage/server...
+RUN pnpm --filter @busan-voyage/server... build
+# 서버와 워크스페이스 의존(shared)만 운영 의존성으로 꺼낸다
+RUN pnpm deploy --legacy --filter @busan-voyage/server --prod /out
+
+FROM node:24-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out ./
+USER node
+EXPOSE 4000
+CMD ["node", "dist/index.js"]
