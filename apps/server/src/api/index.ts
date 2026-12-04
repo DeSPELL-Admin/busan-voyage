@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { createHash, timingSafeEqual } from "node:crypto";
 import websocket from "@fastify/websocket";
 import type { HealthResponse, ReplayControlRequest, ShipsResponse, WsServerMessage, ZonesResponse } from "@busan-voyage/shared";
 import { pingDb } from "../db.js";
@@ -9,6 +10,20 @@ export interface ApiOptions {
   voyage?: Voyage | null;
   /** WS로 선박 상태를 보내는 간격(ms) */
   tickMs?: number;
+  /**
+   * POST /api/replay(배속·처음부터)는 모든 접속자의 리플레이를 바꾼다.
+   * 값이 있으면 `Authorization: Bearer <값>`이 맞아야 하고, 없으면 루프백(같은 기계)에서만 받는다.
+   */
+  replayControlToken?: string;
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const sha = (s: string) => createHash("sha256").update(s).digest();
+
+/** 길이가 달라도 시간이 새지 않게 해시끼리 비교 */
+export function bearerMatches(header: string | undefined, token: string): boolean {
+  const m = /^Bearer (.+)$/.exec(header ?? "");
+  return !!m && timingSafeEqual(sha(m[1]!), sha(token));
 }
 
 const NO_REPLAY = { error: "replay_unavailable", message: "리플레이 데이터를 읽지 못했다(서버 로그 확인)" };
@@ -67,6 +82,9 @@ export async function registerApi(app: FastifyInstance, opts: ApiOptions = {}): 
       },
     },
     async (req, reply) => {
+      const token = opts.replayControlToken;
+      const allowed = token ? bearerMatches(req.headers.authorization, token) : LOOPBACK.has(req.socket.remoteAddress ?? "");
+      if (!allowed) return reply.code(token ? 401 : 403).send({ error: "replay_control_forbidden" });
       if (!voyage) return reply.code(503).send(NO_REPLAY);
       try {
         const status = voyage.control(req.body ?? {});

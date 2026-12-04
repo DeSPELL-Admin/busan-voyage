@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { ShipTrackResponse, ShipsResponse, WsServerMessage, ZonesResponse } from "@busan-voyage/shared";
 import type { RawData } from "ws";
 import { buildApp } from "./app.js";
+import { bearerMatches } from "./api/index.js";
 import { sampleVoyage } from "./testing.js";
 
 test("GET /api/health는 DB가 없어도 ok와 db 상태를 돌려준다", async () => {
@@ -98,5 +99,33 @@ test("WS /api/ws: 접속하면 snapshot, 그 뒤 틱마다 ships", async () => {
   } finally {
     ws.terminate();
     await app.close();
+  }
+});
+
+test("POST /api/replay: 토큰이 있으면 Bearer가 맞아야 하고, 없으면 루프백만", async () => {
+  assert.equal(bearerMatches("Bearer s3cret", "s3cret"), true);
+  assert.equal(bearerMatches("Bearer s3cre", "s3cret"), false);
+  assert.equal(bearerMatches(undefined, "s3cret"), false);
+  assert.equal(bearerMatches("s3cret", "s3cret"), false);
+
+  const withToken = await buildApp({ logger: false, voyage: sampleVoyage().voyage, replayControlToken: "s3cret" });
+  try {
+    const post = (headers: Record<string, string>) =>
+      withToken.inject({ method: "POST", url: "/api/replay", payload: { restart: true }, headers });
+    assert.equal((await post({})).statusCode, 401);
+    assert.equal((await post({ authorization: "Bearer nope" })).statusCode, 401);
+    assert.equal((await post({ authorization: "Bearer s3cret" })).statusCode, 200);
+  } finally {
+    await withToken.close();
+  }
+
+  const noToken = await buildApp({ logger: false, voyage: sampleVoyage().voyage });
+  try {
+    const remote = await noToken.inject({ method: "POST", url: "/api/replay", payload: { restart: true }, remoteAddress: "203.0.113.7" });
+    assert.equal(remote.statusCode, 403);
+    // 읽기는 누구나
+    assert.equal((await noToken.inject({ url: "/api/replay", remoteAddress: "203.0.113.7" })).statusCode, 200);
+  } finally {
+    await noToken.close();
   }
 });

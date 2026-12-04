@@ -23,7 +23,7 @@
 | `GET /api/ships/:id/track?range=past\|all` | `ShipTrackResponse` — 기본은 지나온 점, `all`은 리플레이 전체 |
 | `GET /api/zones` | `ZonesResponse` (`data/zones.geojson` 그대로) |
 | `GET /api/replay` | `ReplayStatus` |
-| `POST /api/replay` `{ speed?, restart?, loop? }` | `ReplayStatus` — 배속 바꾸기, 처음부터 다시 |
+| `POST /api/replay` `{ speed?, restart?, loop? }` | `ReplayStatus` — 배속 바꾸기, 처음부터 다시. 모든 접속자에게 걸리므로 `REPLAY_CONTROL_TOKEN`이 있으면 `Authorization: Bearer`가 맞아야 하고(틀리면 401), 없으면 같은 기계(루프백)에서만 받는다(403) |
 | `WS /api/ws` | `WsServerMessage` — 접속하면 `snapshot`, 그 뒤 `REPLAY_TICK_MS`마다 `ships` |
 
 리플레이·구역을 못 읽으면 `/api/health`만 살고 나머지는 503이다.
@@ -36,6 +36,7 @@
 | `REPLAY_SPEED` | `60` | 배속(1초에 1분) |
 | `REPLAY_LOOP` | `1` | `0`이면 끝에서 멈춤 |
 | `REPLAY_TICK_MS` | `1000` | WS 갱신 간격 |
+| `REPLAY_CONTROL_TOKEN` | 없음 | `POST /api/replay` 토큰. 배포에서 데모 조작이 필요할 때만 둔다. 값은 레포에 넣지 않는다 |
 | `DATA_DIR` | 레포 `data/` | 구역·리플레이 폴더 (컨테이너에서 따로 줄 때) |
 | `AISSTREAM_API_KEY` | 없음 | 녹화기(`pnpm record`)만 쓴다. 서버는 쓰지 않는다 |
 
