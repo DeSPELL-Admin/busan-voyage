@@ -27,19 +27,23 @@ export function pendingLabel(phase: "sign" | "record" | null): string {
   return phase === "record" ? "체인에 기록하는 중…" : "지갑 서명을 기다리는 중…";
 }
 
-/** 회차표 「온체인 기록」 칸: 링크가 없을 때 찾는 중인지, 읽지 못했는지 */
-export function MissingTx() {
+/**
+ * 거래 링크가 없을 때 그 자리: 찾는 중인지, 읽지 못했는지. label이 있으면 앞에 붙인다(「입금 기록 · 찾는 중…」).
+ * 찾을 것이 없으면 회차표는 「—」, quiet이면 아무것도 그리지 않는다.
+ */
+export function MissingTx({ label, quiet = false }: { label?: string; quiet?: boolean }) {
   const { snap } = useLease();
   const h = snap?.txHistory;
+  const pre = label ? `${label} · ` : "";
   if (h?.error) {
     return (
       <span className="mute small" title={h.error}>
-        못 읽음 · 다시 찾는 중
+        {pre}못 읽음 · 다시 찾는 중
       </span>
     );
   }
-  if (h?.searching) return <span className="mute small">찾는 중…</span>;
-  return <span className="mute">—</span>;
+  if (h?.searching) return <span className="mute small">{pre}찾는 중…</span>;
+  return quiet ? null : <span className="mute">—</span>;
 }
 
 /** 거래 기록을 읽지 못했을 때 표 아래 한 줄(까닭과 다시 찾는다는 말) */

@@ -10,7 +10,7 @@ import type { RoundInfo } from "@/lib/lease/types";
 import { useAlerts } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
 import { TxLink } from "./TxLink";
-import { ActionResult, fmtDate, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
+import { ActionResult, fmtDate, MissingTx, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
 
 const DAY = 86_400_000;
 
@@ -143,8 +143,16 @@ export function DividendsView() {
                     ) : r.claimed && r.myPayout > 0n ? (
                       <span className="pill normal">받았어요 ✓</span>
                     ) : null}
-                    <TxLink sig={r.depositTx} label="입금 기록" />
-                    <TxLink sig={r.claimTx} label="받기 기록" />
+                    {r.depositTx ? (
+                      <TxLink sig={r.depositTx} label="입금 기록" />
+                    ) : r.status !== "open" ? (
+                      <MissingTx label="입금 기록" quiet />
+                    ) : null}
+                    {r.claimTx ? (
+                      <TxLink sig={r.claimTx} label="받기 기록" />
+                    ) : r.claimed && r.myPayout > 0n ? (
+                      <MissingTx label="받기 기록" quiet />
+                    ) : null}
                   </div>
                 </div>
               </li>

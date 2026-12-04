@@ -38,9 +38,9 @@ function claimedLog(through: number): string[] {
   b.writeUInt32LE(through, 72);
   return eventLine("DividendClaimed", b);
 }
-function releasedLog(): string[] {
+function releasedLog(amount: bigint): string[] {
   const b = Buffer.alloc(32 + 8 + 4 + 1);
-  b.writeBigUInt64LE(1n, 32);
+  b.writeBigUInt64LE(amount, 32);
   return eventLine("ReserveReleased", b);
 }
 
@@ -72,7 +72,7 @@ test("거래 내용 읽기가 429로 실패해도 찾은 입금 링크는 남고
       { round: 0, address: r0 },
       { round: 1, address: r1 },
     ],
-    record: { address: record, totalClaimed: 5n },
+    record: { address: record, claimedThroughRound: 2 },
     reserve,
     totalReserveReleased: 0n,
   };
@@ -114,7 +114,7 @@ test("거래 내용은 서명마다 한 번만 읽는다(상태가 바뀌어 다
   const logs = new Map<string, string[]>([
     ["register", []],
     ["init", []],
-    ["release", releasedLog()],
+    ["release", releasedLog(9n)],
   ]);
   const { rpc, calls } = fakeRpc({ sigs, logs });
   const r0 = key();
@@ -124,7 +124,7 @@ test("거래 내용은 서명마다 한 번만 읽는다(상태가 바뀌어 다
     key: k,
     owner: "w",
     rounds: [{ round: 0, address: r0 }],
-    record: { address: record, totalClaimed: 0n },
+    record: { address: record, claimedThroughRound: 0 },
     reserve,
     totalReserveReleased: 9n,
   });
@@ -132,8 +132,8 @@ test("거래 내용은 서명마다 한 번만 읽는다(상태가 바뀌어 다
   await h.settle();
   const txAfterFirst = calls.tx;
   assert.equal(h.read(input("a")).release, "release");
-  // 입금 거래(dep0)는 해제 후보에서 빼고, 해제를 찾으면 더 오래된 거래는 읽지 않는다
-  assert.equal(txAfterFirst, 2, "register + release");
+  // 입금 거래(dep0)는 해제 후보에서 뺀다(해제 금액 합을 맞추려고 나머지 후보는 다 본다)
+  assert.equal(txAfterFirst, 3, "register + release + init");
   h.read(input("b"));
   await h.settle();
   assert.equal(calls.tx, txAfterFirst, "이미 읽은 거래는 다시 읽지 않는다");
@@ -143,4 +143,97 @@ test("기록 찾기 오류 한 줄", () => {
   assert.equal(describeHistoryError(new Error("429 Too Many Requests")), "RPC 요청 한도에 걸렸어요(429).");
   assert.equal(describeHistoryError(new TypeError("Failed to fetch")), "RPC에 연결하지 못했어요.");
   assert.equal(describeHistoryError(new Error("x".repeat(200))).length, 121);
+});
+
+test("새 claim이 아직 색인 안 됐으면 옛 claim만으로 다 찾았다고 하지 않고 다시 찾는다", async () => {
+  const record = key();
+  const sigs = new Map([[record.toBase58(), ["claim1"]]]);
+  const logs = new Map<string, string[]>([["claim1", claimedLog(2)]]);
+  const { rpc } = fakeRpc({ sigs, logs });
+  const h = createTxHistory(rpc, "confirmed");
+  const input: HistoryInput = { key: "k", owner: "w", rounds: [], record: { address: record, claimedThroughRound: 4 }, reserve: key(), totalReserveReleased: 0n };
+  h.read(input);
+  await h.settle();
+  assert.equal(h.read(input).searching, true, "4회차까지 받은 기록이 아직 없다");
+  // 새 claim이 색인되면 채운다
+  sigs.set(record.toBase58(), ["claim2", "claim1"]);
+  logs.set("claim2", claimedLog(4));
+  await h.settle();
+  h.read(input);
+  await h.settle();
+  const v = h.read(input);
+  assert.equal(v.searching, false);
+  assert.deepEqual(v.claims.map((c) => c.through), [2, 4]);
+});
+
+test("두 번째 해제가 아직 색인 안 됐으면(찾은 금액 < 풀린 누계) 다시 찾는다", async () => {
+  const reserve = key();
+  const sigs = new Map([[reserve.toBase58(), ["rel1"]]]);
+  const logs = new Map<string, string[]>([["rel1", releasedLog(9n)]]);
+  const { rpc } = fakeRpc({ sigs, logs });
+  const h = createTxHistory(rpc, "confirmed");
+  const input: HistoryInput = { key: "k", owner: null, rounds: [], record: null, reserve, totalReserveReleased: 15n };
+  h.read(input);
+  await h.settle();
+  assert.equal(h.read(input).release, "rel1");
+  assert.equal(h.read(input).searching, true);
+  sigs.set(reserve.toBase58(), ["rel2", "rel1"]);
+  logs.set("rel2", releasedLog(6n));
+  await h.settle();
+  h.read(input);
+  await h.settle();
+  assert.equal(h.read(input).release, "rel2");
+  assert.equal(h.read(input).searching, false);
+});
+
+test("429로 실패한 찾기는 「색인이 늦음」 포기 횟수에 넣지 않는다", async () => {
+  const record = key();
+  const sigs = new Map([[record.toBase58(), ["claim1"]]]);
+  const logs = new Map<string, string[]>();
+  let t = 0;
+  const { rpc } = fakeRpc({ sigs, logs, failTx: 3 });
+  const h = createTxHistory(rpc, "confirmed", () => t);
+  const input: HistoryInput = { key: "k", owner: "w", rounds: [], record: { address: record, claimedThroughRound: 1 }, reserve: key(), totalReserveReleased: 0n };
+  for (let i = 0; i < 3; i++) {
+    t += 61_000;
+    h.read(input);
+    await h.settle();
+    assert.match(h.read(input).error ?? "", /429/);
+  }
+  // 오류는 끝났지만 claim1이 아직 색인 전(getTransaction null): 한 번 만에 포기하지 않는다
+  t += 61_000;
+  h.read(input);
+  await h.settle();
+  assert.equal(h.read(input).error, null);
+  assert.equal(h.read(input).searching, true);
+  logs.set("claim1", claimedLog(1));
+  h.read(input);
+  await h.settle();
+  assert.equal(h.read(input).searching, false);
+});
+
+test("지갑을 바꾸면 앞 지갑의 늦춤을 기다리지 않고 바로 찾는다", async () => {
+  const recA = key();
+  const recB = key();
+  const sigs = new Map([
+    [recA.toBase58(), ["a1"]],
+    [recB.toBase58(), ["b1"]],
+  ]);
+  const logs = new Map<string, string[]>([
+    ["a1", claimedLog(1)],
+    ["b1", claimedLog(1)],
+  ]);
+  const t = 0;
+  const { rpc } = fakeRpc({ sigs, logs, failTx: 1 });
+  const h = createTxHistory(rpc, "confirmed", () => t);
+  const base = { rounds: [], reserve: key(), totalReserveReleased: 0n };
+  h.read({ ...base, key: "A", owner: "A", record: { address: recA, claimedThroughRound: 1 } });
+  await h.settle();
+  assert.match(h.read({ ...base, key: "A", owner: "A", record: { address: recA, claimedThroughRound: 1 } }).error ?? "", /429/);
+  const inputB: HistoryInput = { ...base, key: "B", owner: "B", record: { address: recB, claimedThroughRound: 1 } };
+  h.read(inputB);
+  await h.settle();
+  const v = h.read(inputB);
+  assert.deepEqual(v.claims, [{ sig: "b1", through: 1 }]);
+  assert.equal(v.error, null);
 });

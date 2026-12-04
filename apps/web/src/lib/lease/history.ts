@@ -25,8 +25,8 @@ export interface HistoryInput {
   /** claims를 찾을 지갑(없으면 null) */
   owner: string | null;
   rounds: readonly { round: number; address: PublicKey }[];
-  /** 내 InvestorRecord(등록 안 했거나 지갑이 없으면 null) */
-  record: { address: PublicKey; totalClaimed: bigint } | null;
+  /** 내 InvestorRecord(등록 안 했거나 지갑이 없으면 null). claimedThroughRound까지 받기 기록을 찾으면 다 찾은 것이다 */
+  record: { address: PublicKey; claimedThroughRound: number } | null;
   reserve: PublicKey;
   totalReserveReleased: bigint;
 }
@@ -85,6 +85,14 @@ export function describeHistoryError(e: unknown): string {
 export function createTxHistory(connection: Rpc, commitment: Finality, now: () => number = Date.now) {
   let state: State | null = null;
   let job: Promise<void> | null = null;
+  /** u64 이벤트 값(BN·number·bigint)을 bigint로 */
+  const big = (v: unknown): bigint => {
+    try {
+      return BigInt(String(v));
+    } catch {
+      return 0n;
+    }
+  };
   /** 서명 → 이벤트. 거래 내용은 바뀌지 않아 한 번만 읽는다(아직 색인 안 된 거래는 기억하지 않는다) */
   const txEvents = new Map<string, Ev[]>();
 
@@ -143,31 +151,37 @@ export function createTxHistory(connection: Rpc, commitment: Finality, now: () =
       }
     }
 
-    // 3) Reserve 해제: reserve 금고를 건드린 거래 중 입금이 아닌 것을 최신부터 본다
+    // 3) Reserve 해제: reserve 금고를 건드린 거래 중 입금이 아닌 것을 최신부터 본다.
+    //    찾은 해제 금액의 합이 풀린 누계와 같아야 다 찾은 것이다(새 해제가 아직 색인 안 됐으면 옛 해제만 보인다)
     let release = prev?.release;
+    let releasedFound = 0n;
     if (input.totalReserveReleased > 0n && !error) {
       try {
         const deposits = new Set(deposit.values());
+        let newest: string | undefined;
         for (const s of await okSigs(input.reserve, 20)) {
           if (deposits.has(s.signature)) continue;
-          const evs = await eventsFor(s.signature);
-          if (evs?.some((e) => e.name === "reserveReleased")) {
-            release = s.signature;
-            break;
+          for (const ev of (await eventsFor(s.signature)) ?? []) {
+            if (ev.name !== "reserveReleased") continue;
+            newest ??= s.signature;
+            releasedFound += big(ev.data.amount);
           }
         }
+        if (newest) release = newest;
       } catch (e) {
         fail(e);
       }
     }
 
+    const claimedThrough = Math.max(0, ...claims.map((c) => c.through));
     const complete =
       input.rounds.every((r) => deposit.has(r.round)) &&
-      (input.totalReserveReleased === 0n || release !== undefined) &&
-      (!input.record || input.record.totalClaimed === 0n || claims.length > 0);
+      releasedFound >= input.totalReserveReleased &&
+      (!input.record || claimedThrough >= input.record.claimedThroughRound);
     // 오류 없이 빠진 링크(색인이 늦음)는 같은 상태에서 MAX_HISTORY_RETRIES번 뒤에 그만 찾는다.
-    // 오류로 빠졌으면 그만두지 않고 점점 늦게 다시 찾는다
-    const retries = complete ? 0 : prev?.retryKey === input.key ? prev.retries + 1 : 1;
+    // 오류로 빠졌으면 그 횟수에 넣지 않고, 그만두지 않고 점점 늦게 다시 찾는다
+    const sameKey = prev?.retryKey === input.key;
+    const retries = complete ? 0 : error ? (sameKey ? prev.retries : 0) : sameKey ? prev.retries + 1 : 1;
     const giveUp = !error && retries >= MAX_HISTORY_RETRIES;
     const fails = error ? (prev?.fails ?? 0) + 1 : 0;
     state = {
@@ -188,7 +202,9 @@ export function createTxHistory(connection: Rpc, commitment: Finality, now: () =
     /** 상태가 바뀌었고 기다릴 때가 지났으면 뒤에서 찾기 시작한다. 지금까지 찾은 것을 돌려준다(이번 찾기를 기다리지 않음) */
     read(input: HistoryInput): HistoryView {
       const due = state?.key !== input.key;
-      if (due && !job && now() >= (state?.nextTryAt ?? 0)) {
+      // 늦춤은 같은 지갑일 때만. 지갑을 바꾸면 그 지갑 기록을 바로 찾는다
+      const waitUntil = state && state.owner === input.owner ? state.nextTryAt : 0;
+      if (due && !job && now() >= waitUntil) {
         job = search(input)
           .catch((e) => {
             // search는 구역마다 오류를 잡는다. 여기 오는 것은 예상 밖 오류라 까닭만 남기고 다음에 다시 찾는다

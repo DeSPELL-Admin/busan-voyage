@@ -71,7 +71,7 @@ export function createChainSource(connection: Connection, leaseAddress: string):
       key: `${ownerStr ?? "-"}:${lease.nextRound}:${record?.totalClaimed ?? "-"}:${lease.totalReserveReleased}`,
       owner: ownerStr,
       rounds,
-      record,
+      record: record ? { address: record.address, claimedThroughRound: record.claimedThroughRound } : null,
       reserve: lease.reserve,
       totalReserveReleased: lease.totalReserveReleased,
     });

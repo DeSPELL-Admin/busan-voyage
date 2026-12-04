@@ -88,7 +88,8 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
-      if (document.visibilityState === "visible") await refresh();
+      // 거래 중에는 act가 직접 읽는다(정기 읽기가 끼어들어 확정 뒤 읽기를 밀어내지 않게)
+      if (document.visibilityState === "visible" && !busy.current) await refresh();
       if (alive) timer = setTimeout(tick, POLL_MS);
     };
     void tick();
@@ -122,8 +123,9 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
         const res = await run(source, signer);
         setPhase("record");
         // 결과 문구와 새 숫자를 한 번에 보인다: 확정된 뒤 다시 읽고, 값이 그대로면(RPC 노드가 늦음) 조금 쉬고 한두 번 더 읽는다
+        // (읽기가 실패해도 쉬고 다시 읽는다. 끝내 못 읽으면 결과만 보이고 정기 읽기가 이어 받는다)
         let s = await loadNow();
-        for (let i = 0; i < SETTLE_RETRIES && s && before !== null && fingerprint(s) === before; i++) {
+        for (let i = 0; i < SETTLE_RETRIES && (s === null || (before !== null && fingerprint(s) === before)); i++) {
           await new Promise((r) => setTimeout(r, SETTLE_RETRY_MS));
           s = await loadNow();
         }
@@ -153,10 +155,20 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** 거래로 바뀌는 값(내 잔액·받은 배당·Reserve·회차 진행)만 모은 글자. 거래 뒤 새 값을 읽었는지 견준다 */
+/**
+ * 거래로 바뀌는 계정 값(내 잔액·받은 배당·Reserve·회차 진행)만 모은 글자. 거래 뒤 새 값을 읽었는지 견준다.
+ * 거래 링크(releaseTx 등)는 뒤에서 따로 찾아 채우므로 넣지 않는다(링크만 바뀌어도 새 값으로 착각하지 않게)
+ */
 function fingerprint(s: LeaseSnapshot): string {
+  const r = s.reserve;
   return JSON.stringify(
-    [s.investor, s.reserve, s.asset.tokensSold, s.rounds.map((r) => [r.status, r.claimed])],
+    [
+      s.investor,
+      r && [r.myHeld, r.myReleasedTotal, r.consecutiveNormal, r.releasable],
+      s.asset.tokensSold,
+      s.asset.subscriptionOpen,
+      s.rounds.map((x) => [x.status, x.claimed]),
+    ],
     (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
   );
 }
