@@ -59,7 +59,9 @@ export function DividendsView() {
       <div className="sum">
         <div className="pn">
           <span className="small mute">받은 배당</span>
-          <span className="big">{usd(got, dec)}</span>
+          <span className="big" data-testid="claimed-total">
+            {usd(got, dec)}
+          </span>
         </div>
         <div className="pn">
           <span className="small mute">지금 받을 수 있어요</span>
