@@ -2,13 +2,14 @@
 // 운영자 리스료 입금(3분 데모 4·5·6단계). 운영 콘솔 대신 쓴다. devnet과 로컬 validator만 받는다.
 //
 //   node scripts/operator-deposit.mjs <normal|late|missed> --lease <leaseAsset> --url <devnet|localnet|RPC 주소> \
-//     [--keypair <운영자 키파일>] [--amount <USDC>] [--dry-run]
+//     [--keypair <운영자 키파일>] [--amount <USDC>] [--round <n>] [--dry-run]
 //
 //   normal  정상 입금: 선사가 마감 하루 전에 냈다고 적는다(이미 지난 마감이 아니면 지금 시각). 100% 배당
 //   late    지연 입금: 마감 + 유예(7일) + 2일에 냈다고 적는다(아직 그 전이면 지금 시각). 70% 배당, 30% Reserve
 //   missed  미입금: 금액 0. 블록 시계가 마감 + 유예를 넘긴 회차에만 적힌다
 //
 // 회차는 리스의 다음 회차(nextRound)로 정해진다. 한 번 적은 회차는 되돌릴 수 없다. --dry-run은 보내지 않고 계획만 보여 준다.
+// --round <n>을 주면 다음 회차가 n일 때만 보낸다. 확인이 늦어 다시 돌릴 때 다음 회차를 잘못 적지 않게 막는다.
 // 키: --keypair, 없으면 ANCHOR_WALLET, 없으면 ~/.config/solana/id.json(solana-keygen JSON). 키는 경로로만 받고 내용을 출력하지 않는다.
 // 클러스터: 이름·주소에 mainnet이 들어가거나 제네시스가 메인넷이면 거래 전에 멈춘다. 루프백이 아닌 주소는 devnet 제네시스여야 한다.
 // 먼저 `pnpm -r build`로 packages/client/dist를 만든다.
@@ -18,7 +19,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, sendAndConfirmTransaction, Transaction } from "@solana/web3.js";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_CLOCK_PUBKEY, Transaction } from "@solana/web3.js";
 
 import * as sdk from "../packages/client/dist/index.js";
 
@@ -28,7 +29,7 @@ const DAY = 86_400;
 const KINDS = ["normal", "late", "missed"];
 const KIND_LABEL = { normal: "정상", late: "지연", missed: "미입금" };
 const USAGE =
-  "쓰는 법: node scripts/operator-deposit.mjs <normal|late|missed> --lease <leaseAsset> --url <devnet|localnet|RPC 주소> [--keypair <키파일>] [--amount <USDC>] [--dry-run]";
+  "쓰는 법: node scripts/operator-deposit.mjs <normal|late|missed> --lease <leaseAsset> --url <devnet|localnet|RPC 주소> [--keypair <키파일>] [--amount <USDC>] [--round <n>] [--dry-run]";
 
 /** 명령줄을 읽는다. 잘못되면 쓰는 법을 붙여 던진다. */
 export function parseCli(argv, env = process.env) {
@@ -42,6 +43,7 @@ export function parseCli(argv, env = process.env) {
         url: { type: "string", short: "u" },
         keypair: { type: "string", short: "k" },
         amount: { type: "string" },
+        round: { type: "string" },
         "dry-run": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
@@ -62,8 +64,14 @@ export function parseCli(argv, env = process.env) {
   } catch {
     throw new Error(`--lease가 솔라나 주소가 아니에요: ${values.lease}`);
   }
+  let expectRound;
+  if (values.round !== undefined) {
+    if (!/^\d+$/.test(values.round)) throw new Error(`--round는 0 이상의 정수예요: ${values.round}`);
+    expectRound = Number(values.round);
+  }
   return {
     help: false,
+    expectRound,
     kind,
     lease,
     rpcUrl: resolveRpcUrl(values.url),
@@ -111,9 +119,10 @@ export function assertAllowedCluster(rpcUrl, genesisHash) {
 
 /** "1.5" → 1_500_000 (USDC 소수 6자리). 0보다 커야 한다. */
 export function parseUsdc(raw) {
-  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(raw.replaceAll(",", "").trim());
-  if (!match) throw new Error(`--amount는 소수 6자리까지의 USDC 금액이에요: ${raw}`);
-  const units = BigInt(match[1]) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
+  // 쉼표는 세 자리 구분으로만 받는다("30,00" 같은 오타는 거절)
+  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,6}))?$/.exec(raw.trim());
+  if (!match) throw new Error(`--amount는 소수 6자리까지의 USDC 금액이에요(쉼표는 세 자리마다): ${raw}`);
+  const units = BigInt(match[1].replaceAll(",", "")) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"));
   if (units === 0n) throw new Error("--amount는 0보다 커야 해요. 미입금은 missed로 적어요.");
   return units;
 }
@@ -158,8 +167,13 @@ export function loadKeypair(file, read = readFileSync) {
  * 청약 0(NoTokensSold)은 계획은 세우되 blocker로 돌려준다(--dry-run은 촬영 전, 청약 전에도 계획을 보여 준다).
  * now는 블록 시계(유닉스 초)다.
  */
-export function planDeposit(lease, kind, amount, now) {
+export function planDeposit(lease, kind, amount, now, expectRound) {
   const round = lease.nextRound;
+  if (expectRound !== undefined && expectRound !== round) {
+    throw new Error(
+      `리스의 다음 회차는 #${round}인데 --round ${expectRound}를 받았어요. 앞 실행이 이미 기록됐는지 탐색기에서 보고, 맞는 회차로 다시 돌리세요.`,
+    );
+  }
   if (round >= lease.totalRounds) throw new Error(`리스 기간이 끝났어요(${lease.totalRounds}회차 모두 기록됨).`);
   const due = sdk.dueTs(lease, round);
   const lateAfter = due + lease.lateGracePeriodSecs;
@@ -209,16 +223,17 @@ async function main(argv) {
     throw new Error(`키파일 지갑(${operator.publicKey.toBase58()})이 이 리스의 운영자(${lease.authority.toBase58()})가 아니에요.`);
   }
 
-  const slot = await conn.getSlot("confirmed");
-  const now = (await conn.getBlockTime(slot)) ?? Math.floor(Date.now() / 1000);
-  const plan = planDeposit(lease, cli.kind, cli.amount, now);
+  const now = await chainNow(conn);
+  const plan = planDeposit(lease, cli.kind, cli.amount, now, cli.expectRound);
+  if (plan.blocker && !cli.dryRun) throw new Error(plan.blocker);
 
+  // 미입금도 프로그램이 운영자 USDC 계좌(민트·소유자)를 요구한다
   const authorityUsdc = sdk.getAssociatedTokenAddress(lease.usdcMint, operator.publicKey, sdk.TOKEN_PROGRAM_ID);
+  if (!(await conn.getAccountInfo(authorityUsdc, "confirmed"))) {
+    throw new Error(`운영자 USDC 계좌가 없어요: ${authorityUsdc.toBase58()} (민트 ${lease.usdcMint.toBase58()}). spl-token create-account로 만들고 USDC를 넣으세요.`);
+  }
   if (plan.amount > 0n) {
-    const balance = await conn.getTokenAccountBalance(authorityUsdc, "confirmed").then(
-      (r) => BigInt(r.value.amount),
-      () => 0n,
-    );
+    const balance = BigInt((await conn.getTokenAccountBalance(authorityUsdc, "confirmed")).value.amount);
     if (balance < plan.amount) {
       throw new Error(`운영자 USDC가 모자라요: ${formatUsdc(balance)} < ${formatUsdc(plan.amount)} (계좌 ${authorityUsdc.toBase58()})`);
     }
@@ -236,16 +251,39 @@ async function main(argv) {
     console.log(`--dry-run: 보내지 않았어요.${plan.blocker ? ` 지금 보내면 거절돼요: ${plan.blocker}` : ""}`);
     return;
   }
-  if (plan.blocker) throw new Error(plan.blocker);
 
+  // 서명을 확인 전에 먼저 보여 준다. 확인이 시간 초과로 끝나도 거래는 들어갔을 수 있다
   const ix = sdk.depositLeasePaymentIx({ lease, round: plan.round, amount: plan.amount, paidAt: plan.paidAt, authorityUsdc });
-  const signature = await sendAndConfirmTransaction(conn, new Transaction().add(ix), [operator], { commitment: "confirmed" });
-  const [recorded] = await sdk.fetchPaymentRounds(conn, lease.address, plan.round + 1, "confirmed").then((rs) => rs.filter((r) => r.round === plan.round));
+  const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ feePayer: operator.publicKey, blockhash, lastValidBlockHeight }).add(ix);
+  tx.sign(operator);
+  const signature = await conn.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed" });
   console.log(`보냄: ${signature}`);
   console.log(`탐색기: ${explorerTx(signature, cli.rpcUrl, cluster)}`);
+  let result;
+  try {
+    result = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
+  } catch (e) {
+    throw new Error(
+      `확인을 받지 못했어요(${e instanceof Error ? e.message : e}). 거래가 들어갔을 수 있어요. 위 탐색기 링크를 먼저 보고, ` +
+        `다시 돌릴 때는 --round ${plan.round}를 붙이세요(이미 기록됐으면 멈춰요).`,
+    );
+  }
+  if (result.value.err) throw new Error(`거래가 실패했어요: ${JSON.stringify(result.value.err)}`);
+  const [recorded] = await sdk.fetchPaymentRounds(conn, lease.address, plan.round + 1, "confirmed").then((rs) => rs.filter((r) => r.round === plan.round));
   if (recorded) {
     console.log(`기록됨: 회차 #${recorded.round} ${KIND_LABEL[recorded.status]} · 배당 ${formatUsdc(recorded.toDividend)} · Reserve ${formatUsdc(recorded.toReserve)} · 연속 정상 ${recorded.consecutiveNormal}`);
   }
+}
+
+/**
+ * 프로그램이 쓰는 Clock 시스템 계정의 unix_timestamp(오프셋 32, i64).
+ * getBlockTime은 부하 분산된 RPC에서 슬롯이 없다고 던질 수 있고, 로컬 시계는 체인보다 빠를 수 있어 쓰지 않는다.
+ */
+async function chainNow(conn) {
+  const info = await conn.getAccountInfo(SYSVAR_CLOCK_PUBKEY, "confirmed");
+  if (!info || info.data.length < 40) throw new Error("체인 시계(Clock 시스템 계정)를 읽지 못했어요. RPC를 확인하세요.");
+  return Number(info.data.readBigInt64LE(32));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

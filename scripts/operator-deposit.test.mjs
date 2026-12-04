@@ -61,6 +61,9 @@ test("명령줄: 종류·리스·주소가 있어야 하고, missed는 금액이
   assert.equal(cli.amount, 1_500_500_000n);
   assert.equal(cli.keypairPath, path.join(homedir(), ".config/solana/id.json"));
   assert.equal(cli.dryRun, false);
+  assert.equal(cli.expectRound, undefined);
+  assert.equal(parseCli(["normal", "--lease", LEASE, "-u", "devnet", "--round", "3"], {}).expectRound, 3);
+  assert.throws(() => parseCli(["normal", "--lease", LEASE, "-u", "devnet", "--round", "-1"], {}), /--round/);
 
   assert.equal(parseCli(["missed", "--lease", LEASE, "-u", "localnet", "--dry-run"], {}).amount, 0n);
   assert.equal(parseCli(["normal", "--lease", LEASE, "-u", "localnet"], {}).amount, 30_000_000_000n);
@@ -81,6 +84,9 @@ test("USDC 금액", () => {
   assert.throws(() => parseUsdc("0"), /0보다/);
   assert.throws(() => parseUsdc("1.0000001"), /소수 6자리/);
   assert.throws(() => parseUsdc("-1"), /USDC/);
+  assert.equal(parseUsdc("30,000"), 30_000_000_000n);
+  assert.equal(parseUsdc("1,234,567.5"), 1_234_567_500_000n);
+  for (const typo of ["30,00", "1,5,0", ",300", "3000,000"]) assert.throws(() => parseUsdc(typo), /세 자리/);
   assert.equal(formatUsdc(30_000_000_000n), "30,000 USDC");
   assert.equal(formatUsdc(1_500_500_000n), "1,500.5 USDC");
 });
@@ -134,6 +140,11 @@ test("미입금: 금액 0, 마감 + 유예가 지나야 한다", () => {
   assert.equal(p.status, "missed");
   assert.deepEqual([p.toDividend, p.toReserve], [0n, 0n]);
   assert.throws(() => planDeposit(lease({ firstDueTs: NOW - 7 * DAY }), "missed", 0n, NOW), /미입금으로 적을 수 없어요/);
+});
+
+test("--round: 다음 회차가 다르면(앞 실행이 이미 기록됨) 멈춘다", () => {
+  assert.equal(planDeposit(lease({ nextRound: 1 }), "late", 1n, NOW, 1).round, 1);
+  assert.throws(() => planDeposit(lease({ nextRound: 2 }), "late", 1n, NOW, 1), /다음 회차는 #2인데 --round 1/);
 });
 
 test("프로그램이 거절할 리스 상태는 보내기 전에 막는다", () => {
