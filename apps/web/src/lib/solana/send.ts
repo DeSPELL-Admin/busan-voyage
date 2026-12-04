@@ -47,6 +47,27 @@ export async function signAndSend(connection: Connection, signer: TxSigner, tx: 
   return signature;
 }
 
+/** lease_monitor 오류 코드(programs/lease_monitor/src/error.rs)와 자주 나는 체인 오류를 사람 말로 */
+const PROGRAM_ERRORS: Record<string, string> = {
+  SubscriptionClosed: "청약이 마감됐어요. 첫 리스료 회차가 기록된 뒤에는 살 수 없어요.",
+  ExceedsMaxSupply: "남은 모집 수량보다 많아요.",
+  ZeroAmount: "1개 이상 사야 해요.",
+  NothingToClaim: "지금 받을 배당이 없어요.",
+  ReleaseConditionNotMet: "아직 해제 조건(연속 정상 입금)을 채우지 못했어요.",
+  NothingToRelease: "보관 중인 금액이 없어요.",
+  AccountNotInitialized: "필요한 계좌가 없어요. 투자자 등록과 USDC 계좌를 확인해 주세요.",
+};
+
+export function describeLogs(logs: readonly string[]): string | null {
+  for (const l of logs) {
+    const code = /Error Code: (\w+)/.exec(l)?.[1];
+    if (code && PROGRAM_ERRORS[code]) return PROGRAM_ERRORS[code];
+  }
+  if (logs.some((l) => /insufficient funds/i.test(l))) return "USDC 잔액이 모자라요.";
+  const line = logs.find((l) => /Error Message:|custom program error/i.test(l));
+  return line ? `체인이 거래를 거절했어요: ${line.replace(/^Program log: /, "")}` : null;
+}
+
 /** 사람이 읽을 오류 한 줄 */
 export function describeTxError(e: unknown): string {
   if (!(e instanceof Error)) return "알 수 없는 오류가 났어요.";
@@ -57,9 +78,10 @@ export function describeTxError(e: unknown): string {
   }
   if (/WalletNotConnectedError/.test(name)) return "지갑을 먼저 연결해 주세요.";
   if (e instanceof SendTransactionError) {
-    const logs = e.logs ?? [];
-    const line = logs.find((l) => /Error Message:|custom program error|insufficient/i.test(l));
-    return `체인이 거래를 거절했어요${line ? `: ${line.replace(/^Program log: /, "")}` : "."}`;
+    return describeLogs(e.logs ?? []) ?? "체인이 거래를 거절했어요.";
+  }
+  if (/Attempt to debit an account but found no record of a prior credit/i.test(msg)) {
+    return "지갑에 수수료로 낼 SOL이 없어요.";
   }
   return msg.length > 200 ? msg.slice(0, 200) + "…" : msg;
 }
