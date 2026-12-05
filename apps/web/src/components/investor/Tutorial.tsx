@@ -64,7 +64,7 @@ function TutorialSteps({ start, onDone }: { start: number; onDone: () => void })
     },
     {
       h: "경보는 미리, 보호는 규칙대로",
-      p: "게이지가 떨어져도 당장 돈이 묶이지 않아요. 배당 보관은 실제 입금 기록으로만 정해지고, 규칙과 기록은 모두 솔라나에 남아요.",
+      p: "규칙과 기록은 모두 솔라나에 남아요.",
       ill: (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1 rounded-xl bg-warning-soft p-3">
@@ -87,7 +87,7 @@ function TutorialSteps({ start, onDone }: { start: number; onDone: () => void })
     <>
       <DialogTop onClose={onDone} closeLabel="튜토리얼 닫기">
         <span className="text-sm text-muted-foreground">
-          처음 오셨나요? · {step + 1} / {pages.length}
+          {step + 1} / {pages.length}
         </span>
       </DialogTop>
       {pg.ill}

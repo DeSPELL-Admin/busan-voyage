@@ -46,7 +46,7 @@ export function ReserveView() {
 
   return (
     <>
-      <PageTitle title="Reserve · 보관 중인 내 몫" lead="리스료가 늦게 들어온 회차의 배당 일부를 따로 보관했다가, 입금이 정상으로 돌아오면 돌려줘요." />
+      <PageTitle title="Reserve" />
       {!connected ? (
         <NoticeBar tone="info" variant="inline">
           지갑을 연결하면 보관 중인 내 몫이 보여요.
@@ -60,8 +60,7 @@ export function ReserveView() {
           valueTestId="reserve-held"
           sub={
             <>
-              선사가 마감 뒤 {asset.lateAfterDays}일을 넘겨 리스료를 낸 회차는 그 회차 배당의 {keep}%를 이 금고에 보관해요. 사라지는 돈이 아니라, 입금이 정상으로
-              돌아오면 돌려받아요.
+              선사가 마감 뒤 {asset.lateAfterDays}일을 넘겨 리스료를 낸 회차는 그 회차 배당의 {keep}%를 이 금고에 보관해요. 사라지는 돈이 아니에요.
             </>
           }
           done={streak}

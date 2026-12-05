@@ -20,7 +20,6 @@ export function InvestorHeader() {
   const { source } = useLease();
   return (
     <AppHeader
-      sub="스크러버 리스 토큰"
       href="/"
       nav={NAV.map((n) => (
         <NavLink key={n.href} href={n.href} current={path === n.href}>
