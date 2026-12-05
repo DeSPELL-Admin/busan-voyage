@@ -8,9 +8,14 @@ export type RoundStatus = "normal" | "late" | "missed" | "open";
 export interface AssetInfo {
   /** LeaseAsset 계정 주소 */
   address: string;
+  /** 화면 선박 이름. 지도 목록의 배면 한글 이름, 지도에 없는 선박이면 체인 vessel_name 그대로 */
   shipName: string;
-  shipCode: string;
+  /** 지도 목록의 선박 코드(SBL-A·SBL-B). null이면 지도에 없는 선박이라 지도 배·항로·ECA 알림과 잇지 않는다 */
+  shipCode: string | null;
+  /** 선박 종류. 지도에 없는 선박이면 빈 글자 */
   shipKind: string;
+  /** 체인 vessel_imo(0은 미기재) */
+  shipImo: number;
   sblMint: string;
   sblDecimals: number;
   usdcMint: string;

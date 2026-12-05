@@ -6,7 +6,9 @@
 //   LEASE_INIT=1               리스 자산이 없으면 만든다(있으면 건너뜀). 운영자 USDC 연관 계좌가 없으면 만든다.
 //   LEASE_INVESTORS=<a>,<b>    화이트리스트에 올릴 지갑 주소(이미 있으면 건너뜀)
 // 리스 조건(기본값):
-//   LEASE_ID=1  LEASE_USDC_MINT=<devnet USDC>  LEASE_VESSEL_NAME="Haeundae Star"  LEASE_VESSEL_IMO=9876543
+//   LEASE_ID=1  LEASE_USDC_MINT=<devnet USDC>  LEASE_VESSEL_NAME="Yeongdo Pioneer"  LEASE_VESSEL_IMO=9800002
+//   선박 기본값은 지도 데모의 배 B(영도 파이오니어, 부산 → 상하이)다. 웹은 IMO로 지도 배를 찾으므로(apps/web/src/lib/lease/catalog.ts SHIPS)
+//   목록에 없는 IMO로 만들면 「지도에 없는 선박」으로 보이고 지도 배·ECA 알림과 이어지지 않는다(DES-935).
 //   LEASE_UNIT_PRICE_USDC=1  LEASE_MAX_SUPPLY=100000  LEASE_PERIOD_DAYS=30  LEASE_TOTAL_ROUNDS=24
 //   LEASE_FIRST_DUE_TS=<지금 − 180일, UTC 자정>
 //   0회차 마감을 과거로 두는 까닭: 지연 판정은 선사 입금 시각(paid_at)으로 하므로 데모에서 정상 → 지연 → 정상을
@@ -135,8 +137,8 @@ async function run(provider: anchor.AnchorProvider): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
     const firstDueTs = envInt("LEASE_FIRST_DUE_TS", Math.floor((now - 180 * DAY) / DAY) * DAY);
     const params: sdk.InitLeaseAssetParams = {
-      vesselName: env("LEASE_VESSEL_NAME") ?? "Haeundae Star",
-      vesselImo: envInt("LEASE_VESSEL_IMO", 9_876_543),
+      vesselName: env("LEASE_VESSEL_NAME") ?? "Yeongdo Pioneer",
+      vesselImo: envInt("LEASE_VESSEL_IMO", 9_800_002),
       unitPrice: usdcToBaseUnits("LEASE_UNIT_PRICE_USDC", "1"),
       maxSupply: envBigInt("LEASE_MAX_SUPPLY", 100_000n),
       firstDueTs,
@@ -144,7 +146,7 @@ async function run(provider: anchor.AnchorProvider): Promise<void> {
       totalRounds: envInt("LEASE_TOTAL_ROUNDS", 24),
     };
     const { ix } = sdk.initLeaseAssetIx({ authority, leaseId, usdcMint, proceedsAccount: proceeds, params });
-    console.log(`리스 자산 ${leaseId}을 만든다: ${params.vesselName}, 1개 ${formatUsdc(params.unitPrice)}`);
+    console.log(`리스 자산 ${leaseId}을 만든다: ${params.vesselName} (IMO ${params.vesselImo}), 1개 ${formatUsdc(params.unitPrice)}`);
     await send(
       provider,
       [createAssociatedTokenAccountIdempotentInstruction(authority, proceeds, authority, usdcMint), ix],
