@@ -5,7 +5,7 @@
 > - On-chain (Anchor, devnet): subscription with USDC, lease-payment deposits judged on-time / late / missed, a 70/30 payout with an automatic Reserve for late payments, and Reserve release after consecutive on-time payments.
 > - Off-chain: a Fastify server replays AIS-format ship tracks and judges ECA (emission control area) entry (the shipped tracks are interpolated examples, not real AIS; the map says so); the economics gauge is an alert only and never changes a payout.
 > - We do not sell securities or hold money. DB Securities (licensed) sells; we are the white-label investor screen and payout-rule tool.
-> - Everything runs on a local validator or devnet. See "가정 vs 실제" for what is assumed (which MMSI is the leased ship, KRW and custody integrations).
+> - Everything runs on a local validator or devnet. See "가정 vs 실제" for what is assumed (the ship tracks themselves are interpolated examples, plus which MMSI is the leased ship, KRW and custody integrations).
 
 부산 선박의 스크러버 리스채권을 토큰(SBL)으로 투자하고, 그 배가 지금 어디서 돈을 버는지 지도에서 보여 주는 투자자 플랫폼.
 부산 블록체인 해커톤 2026 출품작. (내부 맥락 문서: [docs/HANDOFF.md](docs/HANDOFF.md), 3분 시연 순서: [docs/DEMO.md](docs/DEMO.md))
@@ -15,7 +15,7 @@
 ## 부산에 주는 가치
 
 - **해양금융 중심지 부산에 맞는 상품.** 부산항을 모항으로 하는 선박의 장비 리스(스크러버)를 소액 토큰으로 쪼개 투자할 수 있게 한다. 지금은 기관만 하던 선박 금융의 문턱을 낮춘다.
-- **투자자가 믿을 근거를 보여 준다.** 배가 실제로 어디를 다니는지(AIS 항적), 리스료가 제때 들어왔는지, 늦으면 얼마가 어디에 보관되는지를 한 화면에서 확인한다. 규칙과 기록은 온체인에 남아 발행사가 임의로 바꿀 수 없다.
+- **투자자가 믿을 근거를 보여 준다.** 배가 어디를 다니는지(AIS 형식 항적, 지금은 예시 항적), 리스료가 제때 들어왔는지, 늦으면 얼마가 어디에 보관되는지를 한 화면에서 확인한다. 규칙과 기록은 온체인에 남아 발행사가 임의로 바꿀 수 없다.
 - **솔라나가 맞는 이유.** 수수료가 낮아 소액 배당을 매달 나눠도 부담이 없고, 솔라나 재단 × DB증권의 해외 STO 트랙과 이어진다.
 - **우리 역할은 도구다.** 증권 판매와 돈 보관은 라이선스가 있는 DB증권이 하고, 우리는 배당·유보 규칙과 투자자 화면을 화이트라벨로 제공한다.
 

@@ -129,6 +129,9 @@
 .vm #hdr{right:var(--o)}
 .vm #hdr h1{font-size:20px}
 .vm #clk{top:calc(var(--o) + 56px);left:var(--o);right:var(--o);justify-content:space-between}
+/* 좁은 화면: 출처 줄(예시 항적 · 실제 AIS 아님)만 남기고 배속 단추 뒤로 잘리지 않게 줄을 바꾼다(DES-909) */
+.vm #clk .t small{white-space:normal;word-break:keep-all}
+.vm #clk .kst{display:none}
 .vm .seg .u{display:none}
 .vm #fleet{top:auto;bottom:var(--o);left:var(--o);width:auto;right:var(--o);padding:8px}
 .vm #fleet .ttl,.vm #fleet .tg,.vm #fleet .note,.vm #tourBtn{display:none}
@@ -136,7 +139,7 @@
 .vm #fleet .sc{margin:0;padding:6px 8px}
 .vm #fleet .net{margin:0;flex:1;padding:8px 10px}
 .vm #fleet .sc .pt,.vm #fleet .sc .r:last-child,.vm #fleet .sc .rt{display:none}
-.vm #nav{bottom:auto;top:calc(var(--o) + 122px);padding:6px}
+.vm #nav{bottom:auto;top:calc(var(--o) + 142px);padding:6px}
 .vm .zb{flex-direction:column}
 .vm #ship{top:auto;bottom:calc(var(--o) + 80px);left:var(--o);right:var(--o);width:auto;max-height:40vh;padding:10px 12px}
 .vm #ship.mc{display:none}
