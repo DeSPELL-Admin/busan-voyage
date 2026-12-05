@@ -68,7 +68,8 @@
 .vm .gauge .l{font-size:13px;color:var(--mute)}
 .vm .st{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:500;margin:6px 0 10px}
 .vm .st.run{background:var(--success-soft);color:var(--success)}
-.vm .st.off{background:var(--danger-soft);color:var(--destructive)}
+/* ECA 안 상태 줄: 설계대로 쉬는 때라 경보색 대신 지도 배지(ECA_GRAY)와 같은 회색(DES-922). 반투명 바탕·글자색 섞기라 밝은·다크 테마 모두 맞는다 */
+.vm .st.off{background:color-mix(in srgb,#6A7290 14%,transparent);color:color-mix(in oklab,var(--mute) 70%,var(--ink))}
 .vm dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 10px;font-size:13px}
 .vm dt{color:var(--mute)}
 .vm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
