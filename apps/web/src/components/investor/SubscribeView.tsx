@@ -16,6 +16,7 @@ import { Pill } from "@/components/bv/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { covBadge } from "@/components/voyage/data";
 import { cn } from "@/lib/utils";
 import { DEMO_ASSET, shipLabel } from "@/lib/lease/catalog";
 import { ANNUAL_LIMIT_KRW, DEMO_KRW_PER_USDC, formatAmount, krwToUsdcUnits, parseAmount, usdcUnitsToKrw } from "@/lib/money";
@@ -321,7 +322,8 @@ function ShipNow({ mapId }: { mapId: string }) {
       </div>
     );
   }
-  // ECA 안은 설계대로 스크러버를 쉬는 때라 경보 색 대신 회색 「쉬는 중」(지도 배지와 같게, DES-920)
+  // ECA 안은 설계대로 스크러버를 쉬는 때라 경보 색 대신 회색 「ECA 안 · 쉬는 중」(지도 배지와 같은 말, DES-920·922).
+  // 회색은 ECA_GRAY 대신 테마 토큰(muted-foreground)을 쓴다: 밝은 테마에서는 같은 계열이고, 다크 카드 위에서 ECA_GRAY는 흐리다
   const tone = s.inEca ? "muted" : s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
   const where = s.arrived ? "도착했어요" : s.inEca ? `배출규제해역(${s.zoneName ?? "ECA"})을 지나는 중` : "정상 항해 중";
   return (
@@ -341,7 +343,10 @@ function ShipNow({ mapId }: { mapId: string }) {
         </p>
         <p className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
           <span role="status">
-            경제성 게이지 <span className="tabular font-medium text-foreground">{s.inEca ? "쉬는 중" : `${s.coverage.toFixed(1)}×`}</span>
+            경제성 게이지{" "}
+            <span className={cn("tabular font-medium", s.inEca ? "text-muted-foreground" : "text-foreground")} data-testid="ship-now-gauge">
+              {covBadge(s).label}
+            </span>
           </span>
           <InfoTip label="경제성 게이지 설명">
             스크러버로 아낀 연료비가 그날 리스료의 몇 배인지 보여 주는 경보예요. 배출규제해역 안에서는 스크러버를 켤 수 없어 쉬어요(0×). 배당은 게이지가 아니라 실제
