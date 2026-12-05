@@ -44,17 +44,18 @@ export interface CovBadge {
   label: string;
   /** 함대 목록 카드의 배지 글. 데스크톱 카드는 항로 글과 한 줄을 나눠 써서 ECA 안에서는 짧게 쓴다 */
   card: string;
-  /** 선택 선박 패널의 큰 글자. 바로 아래 상태 줄에 「ECA 안」이 있어 ECA 안에서는 「가동 전」만 쓴다 */
+  /** 선택 선박 패널의 큰 글자. 바로 아래 상태 줄에 「ECA 안」이 있어 ECA 안에서는 「쉬는 중」만 쓴다 */
   panel: string;
   color: string;
 }
 
 /**
  * 경제성 배지의 글과 색. ECA 안에서는 스크러버를 돌리지 않아 「가동 0시간 → 0×」가 설계대로인데,
- * 빨간 0.0×로 보이면 문제가 생긴 것처럼 읽혀서 회색 「ECA 안 · 가동 전」으로 보인다(DES-920). 계산 값은 그대로다.
+ * 빨간 0.0×로 보이면 문제가 생긴 것처럼 읽혀서 회색 「ECA 안 · 쉬는 중」으로 보인다(DES-920). 계산 값은 그대로다.
+ * 「쉬는 중」은 출항 직후·도착(상하이는 ECA 안)·ECA 재진입 어느 때에도 맞고, 패널 상태 줄 「스크러버 쉬는 중」과 같은 말이다.
  */
 export function covBadge(st: { inEca: boolean; coverage: number; band: CoverageBand }): CovBadge {
-  if (st.inEca) return { label: "ECA 안 · 가동 전", card: "ECA 안", panel: "가동 전", color: ECA_GRAY };
+  if (st.inEca) return { label: "ECA 안 · 쉬는 중", card: "ECA 안", panel: "쉬는 중", color: ECA_GRAY };
   const t = fmtCov(st.coverage);
   return { label: t, card: t, panel: t, color: BAND_HEX[st.band] };
 }

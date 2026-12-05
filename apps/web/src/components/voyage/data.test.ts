@@ -4,9 +4,9 @@ import { BAND_HEX, ECA_GRAY, covBadge } from "./data.ts";
 
 const BANDS = ["safe", "caution", "danger"] as const;
 
-test("ECA 안이면 띠와 상관없이 회색 「ECA 안 · 가동 전」(목록 카드는 「ECA 안」, 패널 큰 글자는 「가동 전」)", () => {
+test("ECA 안이면 띠와 상관없이 회색 「ECA 안 · 쉬는 중」(목록 카드는 「ECA 안」, 패널 큰 글자는 「쉬는 중」)", () => {
   for (const band of BANDS) {
-    assert.deepEqual(covBadge({ inEca: true, coverage: 0, band }), { label: "ECA 안 · 가동 전", card: "ECA 안", panel: "가동 전", color: ECA_GRAY });
+    assert.deepEqual(covBadge({ inEca: true, coverage: 0, band }), { label: "ECA 안 · 쉬는 중", card: "ECA 안", panel: "쉬는 중", color: ECA_GRAY });
   }
 });
 
