@@ -1,0 +1,145 @@
+// 리스 선박과 지도 배 잇기(DES-935): 체인 리스의 vessel_imo가 지도 목록에 있으면 그 배로 잇고,
+// 없으면 다른 배(영도 파이오니어)로 보내지 않고 체인에 적힌 이름·IMO와 「지도에 없는 선박」을 보인다.
+//
+// 돌리기(e2e/README.md): validator를 lease_monitor와 함께 띄운 뒤
+//   E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 pnpm e2e chain/vessel-label
+// 경우마다 리스를 새로 만들고 그 주소로 웹(next dev)을 띄운다(NEXT_PUBLIC_ 값은 띄울 때 박히므로).
+// 키는 모두 이 프로세스 메모리에서 새로 만든다.
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdirSync, openSync } from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { Keypair } from "@solana/web3.js";
+import { connectTestWallet, installTestWallet } from "../test-wallet";
+import { localConnection, setupDemoLease, subscribeAs, USDC } from "./localnet";
+
+const RPC = process.env.E2E_RPC ?? "http://127.0.0.1:8989";
+const PORT = Number(process.env.WEB_PORT ?? 3101);
+const BASE = `http://localhost:${PORT}`;
+const SHOTS = process.env.E2E_SHOTS;
+const WEB_DIR = path.resolve(__dirname, "../..");
+const OUT = process.env.E2E_OUT ?? path.join(WEB_DIR, "test-results");
+
+test.describe.configure({ mode: "serial" });
+
+async function waitForWeb(url: string, ms: number, log: string) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    let status = 0;
+    try {
+      status = (await fetch(url)).status;
+    } catch {
+      // 아직 안 떴다
+    }
+    if (status >= 200 && status < 300) return;
+    if (status >= 500) throw new Error(`웹이 ${status}로 답했다. 웹 로그: ${log}`);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`웹이 ${ms / 1000}초 안에 뜨지 않았다: ${url}`);
+}
+
+function stopWeb(web: ChildProcess | null) {
+  if (!web?.pid) return;
+  try {
+    process.kill(-web.pid, "SIGTERM"); // next dev와 그 자식까지
+  } catch {
+    // 이미 끝났다
+  }
+}
+
+const CASES = [
+  // 지도 목록의 배 B(영도 파이오니어). 지금처럼 그 배로 이어진다
+  { key: "listed", vessel: { name: "Yeongdo Pioneer", imo: 9_800_002 } },
+  // devnet 리스 1·2와 같은 값(migrations/deploy.ts의 옛 기본값). IMO가 목록에 없다
+  { key: "unlisted", vessel: { name: "Haeundae Star", imo: 9_876_543 } },
+] as const;
+
+for (const c of CASES) {
+  test.describe(`리스 선박 ${c.key}`, () => {
+    let web: ChildProcess | null = null;
+    const investor = Keypair.generate();
+
+    test.beforeAll(async ({}, info) => {
+      info.setTimeout(300_000);
+      const conn = await localConnection(RPC);
+      const demo = await setupDemoLease(conn, { investors: [{ wallet: investor.publicKey, usdc: 5_000n * USDC }], vessel: c.vessel });
+      // 보유자여야 내 배의 ECA 알림을 본다
+      await subscribeAs(demo, investor, 3_000n);
+
+      const log = path.join(OUT, `vessel-${c.key}-web.log`);
+      mkdirSync(OUT, { recursive: true });
+      web = spawn(path.join(WEB_DIR, "node_modules/.bin/next"), ["dev", "-p", String(PORT)], {
+        cwd: WEB_DIR,
+        detached: true,
+        stdio: ["ignore", openSync(log, "w"), openSync(log, "a")],
+        env: {
+          ...process.env,
+          NEXT_PUBLIC_SOLANA_CLUSTER: "localnet",
+          NEXT_PUBLIC_SOLANA_RPC_URL: RPC,
+          NEXT_PUBLIC_LEASE_SOURCE: "chain",
+          NEXT_PUBLIC_LEASE_ASSET: demo.lease.address.toBase58(),
+        },
+      });
+      await waitForWeb(`${BASE}/subscribe`, 180_000, log);
+    });
+
+    test.afterAll(() => stopWeb(web));
+
+    test(c.key === "listed" ? "목록 IMO면 그 배로 잇고 ECA 알림도 그 배" : "목록에 없는 IMO면 다른 배로 보내지 않는다", async ({ page }) => {
+      const warnings: string[] = [];
+      page.on("console", (m) => m.type() === "warning" && warnings.push(m.text()));
+      // AIS 재생 서버는 띄우지 않는다. 배 B(영도 파이오니어)가 ECA 안에 있다고 답한다
+      let shipPolls = 0;
+      await page.route("**/api/ships", (r) => {
+        shipPolls++;
+        return r.fulfill({
+          json: {
+            ships: [{ id: "B", inEca: true, zoneId: "yangtze", zoneName: "장강 하구 ECA", coverage: 0, band: "danger", sogKn: 12.1, from: "부산", to: "상하이", arrived: false }],
+          },
+        });
+      });
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => window.localStorage.setItem("bv.tutorial.seen", "1"));
+      await installTestWallet(page, investor);
+
+      await page.goto(`${BASE}/subscribe`);
+      await connectTestWallet(page);
+      await expect(page.getByText("체인에서 읽는 중…")).toHaveCount(0);
+      const title = page.getByRole("heading", { level: 1 });
+
+      if (c.key === "listed") {
+        await expect(title).toHaveText("영도 파이오니어 스크러버 리스");
+        await expect(page.getByText("컨테이너선 · IMO 9800002")).toBeVisible();
+        await expect(page.getByTestId("ship-now")).toBeVisible();
+        // 내 배(B)가 ECA에 들어갔다는 알림
+        const modal = page.getByTestId("alert-modal");
+        await expect(modal).toHaveAttribute("data-alert-kind", "eca", { timeout: 20_000 });
+        await expect(modal).toContainText("영도 파이오니어");
+        await shotPage();
+        expect(warnings.filter((w) => w.includes("지도에 없는 선박"))).toEqual([]);
+        return;
+      }
+
+      // 배 B가 ECA에 있다는 응답을 두 번 넘게 받은 뒤에도 내 배 알림이 없어야 한다
+      await expect.poll(() => shipPolls, { timeout: 20_000 }).toBeGreaterThan(2);
+      await shotPage();
+      await expect(title).toHaveText("Haeundae Star 스크러버 리스");
+      await expect(page.getByText("영도 파이오니어")).toHaveCount(0);
+      await expect(page.getByText("부산 → 상하이")).toHaveCount(0);
+      await expect(page.getByText("지도에 없는 선박").first()).toBeVisible();
+      await expect(page.getByText("IMO 9876543").first()).toBeVisible();
+      await expect(page.getByTestId("ship-now")).toHaveCount(0);
+      await expect(page.getByTestId("alert-modal")).toHaveCount(0);
+      // 돈 정보는 그대로: 투자 칸이 보이고 연간 한도에 청약한 금액이 잡힌다
+      await expect(page.getByTestId("amount")).toBeVisible();
+      expect(warnings.some((w) => w.includes("지도에 없는 선박") && w.includes("9876543") && w.includes("Haeundae Star"))).toBe(true);
+
+      async function shotPage() {
+        if (!SHOTS) return;
+        await page.addStyleTag({ content: "nextjs-portal{display:none!important}" }); // next dev 표시는 찍지 않는다
+        await page.screenshot({ path: `${SHOTS}/vessel-${c.key}-1440.png`, fullPage: true });
+      }
+    });
+  });
+}

@@ -49,6 +49,8 @@ export interface DemoLeaseOptions {
   /** 투자자 지갑(화이트리스트에 올리고 USDC를 준다) */
   investors: { wallet: PublicKey; usdc: bigint }[];
   totalRounds?: number;
+  /** 리스 선박(체인 vessel_name·vessel_imo). 없으면 지도 데모의 선박 B(영도 파이오니어) */
+  vessel?: { name: string; imo: number };
 }
 
 /**
@@ -70,9 +72,9 @@ export async function setupDemoLease(conn: Connection, opts: DemoLeaseOptions): 
     usdcMint,
     proceedsAccount: proceeds.address,
     params: {
-      // 지도 데모의 선박 B(부산 → 상하이). 웹 이름표(catalog)와 IMO로 이어진다
-      vesselName: "Yeongdo Pioneer",
-      vesselImo: 9_800_002,
+      // 기본은 지도 데모의 선박 B(부산 → 상하이). 웹 이름표(catalog)와 IMO로 이어진다
+      vesselName: opts.vessel?.name ?? "Yeongdo Pioneer",
+      vesselImo: opts.vessel?.imo ?? 9_800_002,
       unitPrice: 1n * USDC,
       maxSupply: 100_000n,
       firstDueTs: Math.floor((now - 150 * DAY) / DAY) * DAY,
