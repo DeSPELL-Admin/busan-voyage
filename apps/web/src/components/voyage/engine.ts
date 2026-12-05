@@ -1319,7 +1319,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     s.st = st;
     if (!first && prev.inEca !== st.inEca) {
       toast(st.inEca
-        ? `<b>${esc(st.name)}</b>가 ECA에 들어왔어요. 스크러버를 쉬어요 — 배당은 입금 기준이라 변화 없어요.`
+        ? `<b>${esc(st.name)}</b>가 ECA에 들어왔어요. 스크러버는 쉬어요 — 배당은 입금 기준이라 변화 없어요.`
         : `<b>${esc(st.name)}</b>가 ECA를 벗어났어요. 스크러버 다시 가동 → 경제성 ${fmtCov(st.coverage)}`);
       log(`${st.name} ${st.inEca ? "ECA 진입 · 스크러버 정지" : "ECA 이탈 · 스크러버 가동"}`);
     }

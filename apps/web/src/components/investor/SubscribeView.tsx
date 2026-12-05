@@ -321,24 +321,30 @@ function ShipNow({ mapId }: { mapId: string }) {
       </div>
     );
   }
-  const tone = s.inEca || s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
+  // ECA 안은 설계대로 스크러버를 쉬는 때라 경보 색 대신 회색 「쉬는 중」(지도 배지와 같게, DES-920)
+  const tone = s.inEca ? "muted" : s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
   const where = s.arrived ? "도착했어요" : s.inEca ? `배출규제해역(${s.zoneName ?? "ECA"})을 지나는 중` : "정상 항해 중";
   return (
-    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" role="status" data-testid="ship-now">
+    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" data-testid="ship-now">
       <span
         aria-hidden="true"
-        className={cn("mt-1.5 size-2 shrink-0 rounded-full", tone === "warning" ? "bg-warning" : tone === "danger" ? "bg-destructive" : "bg-success")}
+        className={cn(
+          "mt-1.5 size-2 shrink-0 rounded-full",
+          tone === "muted" ? "bg-muted-foreground/40" : tone === "warning" ? "bg-warning" : tone === "danger" ? "bg-destructive" : "bg-success",
+        )}
       />
+      {/* 바뀌는 글만 알린다(ⓘ 단추는 알림 영역 밖) */}
       <div className="grid gap-0.5">
-        <p>
+        <p role="status">
           <b className="font-semibold">지금 선박 상태</b> · {where}
           {s.sogKn !== null && !s.arrived ? ` · ${s.sogKn.toFixed(1)}노트` : ""}
         </p>
         <p className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
-          경제성 게이지 <span className="tabular font-medium text-foreground">{s.coverage.toFixed(1)}×</span>
-          {s.inEca ? " · 해역 안이라 스크러버 쉬는 중" : null}
+          <span role="status">
+            경제성 게이지 <span className="tabular font-medium text-foreground">{s.inEca ? "쉬는 중" : `${s.coverage.toFixed(1)}×`}</span>
+          </span>
           <InfoTip label="경제성 게이지 설명">
-            스크러버로 아낀 연료비가 그날 리스료의 몇 배인지 보여 주는 경보예요. 배출규제해역 안에서는 스크러버를 켤 수 없어 0×가 돼요. 배당은 게이지가 아니라 실제
+            스크러버로 아낀 연료비가 그날 리스료의 몇 배인지 보여 주는 경보예요. 배출규제해역 안에서는 스크러버를 켤 수 없어 쉬어요(0×). 배당은 게이지가 아니라 실제
             리스료 입금으로 정해져요.
           </InfoTip>
         </p>
