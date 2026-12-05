@@ -86,7 +86,7 @@ DB증권 쪽 계좌
 | 화이트리스트로 투자자 자격 제한 | Token-2022 transfer hook으로 연 투자 한도까지 막는 것은 넣지 않았다 |
 | 운영자 화면에서 입금 기록 | 실제 선사 입금을 읽어 오는 연결. 입금 금액과 시각은 운영자가 기록하므로, 그 기록이 맞다는 것은 운영자를 믿는 가정이다 |
 
-그 밖에: 데모 리스는 0회차 마감을 과거로 두어 지연·미입금을 기다리지 않고 기록한다. 시연용 운영자·투자자 지갑은 devnet 시험 키다.
+그 밖에: 데모 리스는 0회차 마감을 과거로 두어 지연·미입금을 기다리지 않고 기록한다. 시연용 운영자·투자자 지갑은 devnet 시험 키다. 자동 시험은 로컬 validator와 시험 지갑으로 돌고, 실제 지갑 확장(Phantom 등)으로 하는 devnet 확인은 사람이 한다.
 
 ## 구조
 
@@ -157,7 +157,7 @@ spl-token --url $RPC create-token --decimals 6 /tmp/bv-usdc.json
 LEASE_INIT=1 LEASE_USDC_MINT=$(solana-keygen pubkey /tmp/bv-usdc.json) LEASE_INVESTORS=<투자자 지갑 주소> \
   anchor migrate --provider.cluster $RPC                          # 끝에 leaseAsset 주소가 나온다
 
-# 3) 웹을 체인에 붙이기 (NEXT_PUBLIC_ 값은 띄울 때 번들에 박힌다)
+# 3) 앞에서 띄운 데모 모드 pnpm dev:web을 끄고, 체인에 붙여 다시 띄운다 (NEXT_PUBLIC_ 값은 띄울 때 번들에 박힌다)
 NEXT_PUBLIC_LEASE_SOURCE=chain NEXT_PUBLIC_LEASE_ASSET=<leaseAsset> \
 NEXT_PUBLIC_SOLANA_CLUSTER=localnet NEXT_PUBLIC_SOLANA_RPC_URL=$RPC pnpm dev:web
 ```
@@ -180,15 +180,18 @@ NEXT_PUBLIC_SOLANA_CLUSTER=localnet NEXT_PUBLIC_SOLANA_RPC_URL=$RPC pnpm dev:web
   pnpm deposit missed --lease <leaseAsset> --url $RPC             # 미입금 → 배당 없음
   ```
 
-  키는 파일 경로로만 받고(`--keypair`, `ANCHOR_WALLET`, 기본 `~/.config/solana/id.json`) 내용을 출력하지 않는다. 메인넷 주소나 메인넷 제네시스면 거래 전에 멈춘다.
+  - 금액은 기본 30,000 USDC이고 `--amount 1500.5`처럼 바꾼다. 운영자 USDC 연관 계좌에 그만큼 있어야 한다.
+  - 서명과 탐색기 링크는 확인 전에 먼저 나온다. 확인이 시간 초과로 끝나도 거래는 들어갔을 수 있으니, 다시 돌리기 전에 링크를 보고 `--round <회차>`를 붙인다. 그 회차가 이미 기록됐으면 보내지 않고 멈춘다.
+  - 키는 파일 경로로만 받고(`--keypair`, `ANCHOR_WALLET`, 기본 `~/.config/solana/id.json`) 내용을 출력하지 않는다. 메인넷 주소나 메인넷 제네시스면 거래 전에 멈춘다.
+  - devnet에서는 `--url devnet`. 기본 민트(Circle devnet USDC)는 운영자가 찍어 낼 수 없으므로, 30,000 USDC씩 넣으려면 리스를 만들 때 `LEASE_USDC_MINT`에 직접 만든 시험 민트(`spl-token create-token --decimals 6 -u devnet`)를 주고 운영자·투자자 계좌에 `spl-token mint`로 넣는다. Circle USDC로 하면 `--amount`를 가진 만큼 줄인다.
 
 <details>
 <summary>운영자 키를 브라우저 지갑에 가져오기 (devnet 시연용)</summary>
 
-리스 운영자는 리스를 만든 키(`anchor migrate`를 돌린 지갑)다. 프로그램에는 운영자를 바꾸는 instruction이 없어 그 키로만 기록할 수 있다.
+리스 운영자는 리스를 만든 키(`anchor migrate`를 돌린 지갑, devnet 리스는 `9deGNTdcjREJ88jeKV2W5h4ViEW6jzu9GK1SsfKG4QNv`)다. 프로그램에는 운영자를 바꾸는 instruction이 없어 그 키로만 기록할 수 있다.
 
 1. 크롬에 **운영자용 프로필**을 따로 만들고 Phantom(또는 Solflare)을 설치한다. 투자자 창과 지갑 계정이 섞이지 않게 하기 위해서다.
-2. 키파일이 그 리스를 만든 키인지 `solana address -k <키파일>`로 본다. 클립보드 기록 앱(Raycast·Alfred·Paste 등)은 잠시 끈다.
+2. 아래 명령은 기본 키파일 `~/.config/solana/id.json`을 읽는데, 이 파일이 다른 망·다른 용도 키일 수 있다. `solana address -k <키파일>`이 운영자 주소와 같은 키파일을 찾고, 기본 파일이 아니면 명령의 경로를 그 키파일로 바꾼다. 클립보드 기록 앱(Raycast·Alfred·Paste 등)은 잠시 끈다.
 3. 키파일을 base58 글자로 바꿔 **화면에 찍지 않고** 클립보드로만 보낸다(`pnpm -r build` 뒤).
 
    ```bash
@@ -221,6 +224,10 @@ cp .env.example .env    # 값 채우기. .env는 커밋하지 않는다
 docker compose --env-file .env -f infra/docker-compose.yml up --build
 curl localhost/api/health   # {"ok":true,"db":"up"}
 ```
+
+- 로컬에서 80이 막혀 있으면 `HTTP_PORT=8080 HTTPS_PORT=8443`을 앞에 붙인다.
+- 웹 이미지는 `.env`의 `NEXT_PUBLIC_*` 값을 빌드 인자로 받아 번들에 박는다(`infra/docker-compose.yml`의 `web.build.args`). 체인 모드는 `NEXT_PUBLIC_LEASE_SOURCE=chain`, `NEXT_PUBLIC_LEASE_ASSET=<leaseAsset>`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`을 채운다. 값을 바꾸면 `up --build`로 다시 빌드해야 반영된다. 비우면 데모 모드로 빌드된다.
+- caddy가 `/api/*`는 server로, 나머지는 web으로 보낸다. `SITE_ADDRESS`에 도메인을 넣으면 HTTPS 인증서를 자동으로 받는다.
 
 키와 비밀값은 레포에 없다. 운영자(오라클) 키는 이미지·레포에 넣지 않고 VM의 파일이나 Secret Manager로 넘긴다. 프로그램 키파일(`target/deploy/*-keypair.json`)과 지갑 키도 커밋하지 않는다.
 
