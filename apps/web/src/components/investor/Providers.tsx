@@ -5,6 +5,7 @@
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import type { WalletError } from "@solana/wallet-adapter-base";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { solanaConfig } from "@/lib/solana/config";
 import { AlertCenter } from "./AlertCenter";
 import { LeaseProvider } from "./LeaseProvider";
@@ -25,9 +26,11 @@ export function Providers({ children }: { children: ReactNode }) {
     <ConnectionProvider endpoint={solanaConfig.rpcUrl} config={{ commitment: "confirmed" }}>
       <WalletProvider wallets={wallets} autoConnect onError={onError} localStorageKey="bv.walletName">
         <WalletErrorContext.Provider value={errCtx}>
-          <LeaseProvider>
-            <AlertCenter>{children}</AlertCenter>
-          </LeaseProvider>
+          <TooltipProvider delayDuration={150}>
+            <LeaseProvider>
+              <AlertCenter>{children}</AlertCenter>
+            </LeaseProvider>
+          </TooltipProvider>
         </WalletErrorContext.Provider>
       </WalletProvider>
     </ConnectionProvider>
