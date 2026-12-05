@@ -22,15 +22,30 @@ const OUT = process.env.E2E_OUT ?? path.join(WEB_DIR, "test-results");
 
 test.describe.configure({ mode: "serial" });
 
-async function waitForWeb(url: string, ms: number, log: string) {
+/** 앞 경우의 웹이나 개발자의 웹이 같은 포트에 남아 있으면 그 웹을 시험하게 되니 먼저 멈춘다 */
+async function assertPortFree(url: string) {
+  const answered = await fetch(url).then(
+    () => true,
+    () => false,
+  );
+  if (answered) throw new Error(`포트 ${PORT}에서 이미 다른 웹이 답한다. 그 웹을 끄거나 WEB_PORT를 바꿔라: ${url}`);
+}
+
+/** 띄운 웹이 뜰 때까지 기다린다. 그 프로세스가 먼저 끝나면(포트가 이미 쓰임 등) 바로 실패한다 */
+async function waitForWeb(url: string, ms: number, proc: ChildProcess, log: string) {
+  const state = { exited: proc.exitCode !== null ? `코드 ${proc.exitCode}` : null };
+  proc.once("exit", (code, signal) => (state.exited = `코드 ${code ?? signal}`));
+  const dead = () => new Error(`띄운 next dev가 ${state.exited}로 끝났다(포트 ${PORT}가 이미 쓰이는지 보라). 웹 로그: ${log}`);
   const until = Date.now() + ms;
   while (Date.now() < until) {
+    if (state.exited) throw dead();
     let status = 0;
     try {
       status = (await fetch(url)).status;
     } catch {
       // 아직 안 떴다
     }
+    if (state.exited) throw dead();
     if (status >= 200 && status < 300) return;
     if (status >= 500) throw new Error(`웹이 ${status}로 답했다. 웹 로그: ${log}`);
     await new Promise((r) => setTimeout(r, 1000));
@@ -38,13 +53,16 @@ async function waitForWeb(url: string, ms: number, log: string) {
   throw new Error(`웹이 ${ms / 1000}초 안에 뜨지 않았다: ${url}`);
 }
 
-function stopWeb(web: ChildProcess | null) {
-  if (!web?.pid) return;
+/** next dev와 그 자식까지 끄고, 다음 경우가 같은 포트를 쓰도록 끝날 때까지 기다린다 */
+async function stopWeb(web: ChildProcess | null) {
+  if (!web?.pid || web.exitCode !== null || web.signalCode !== null) return;
+  const exited = new Promise((r) => web.once("exit", r));
   try {
-    process.kill(-web.pid, "SIGTERM"); // next dev와 그 자식까지
+    process.kill(-web.pid, "SIGTERM");
   } catch {
-    // 이미 끝났다
+    return; // 이미 끝났다
   }
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 15_000))]);
 }
 
 const CASES = [
@@ -61,6 +79,7 @@ for (const c of CASES) {
 
     test.beforeAll(async ({}, info) => {
       info.setTimeout(300_000);
+      await assertPortFree(BASE); // 리스를 만들기 전에 먼저 본다
       const conn = await localConnection(RPC);
       const demo = await setupDemoLease(conn, { investors: [{ wallet: investor.publicKey, usdc: 5_000n * USDC }], vessel: c.vessel });
       // 보유자여야 내 배의 ECA 알림을 본다
@@ -80,10 +99,10 @@ for (const c of CASES) {
           NEXT_PUBLIC_LEASE_ASSET: demo.lease.address.toBase58(),
         },
       });
-      await waitForWeb(`${BASE}/subscribe`, 180_000, log);
+      await waitForWeb(`${BASE}/subscribe`, 180_000, web, log);
     });
 
-    test.afterAll(() => stopWeb(web));
+    test.afterAll(async () => stopWeb(web));
 
     test(c.key === "listed" ? "목록 IMO면 그 배로 잇고 ECA 알림도 그 배" : "목록에 없는 IMO면 다른 배로 보내지 않는다", async ({ page }) => {
       const warnings: string[] = [];
@@ -101,11 +120,22 @@ for (const c of CASES) {
       await page.emulateMedia({ colorScheme: "light" });
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.addInitScript(() => window.localStorage.setItem("bv.tutorial.seen", "1"));
+      // 체인 값을 읽기 전 화면에도 다른 배 이름이 한 번이라도 보였는지 적는다(데모 자산으로 먼저 그리면 보인다)
+      await page.addInitScript(() => {
+        const w = window as unknown as { __bvSeenShips: string[] };
+        w.__bvSeenShips = [];
+        new MutationObserver(() => {
+          const t = document.querySelector("h1")?.textContent ?? "";
+          if (t && !w.__bvSeenShips.includes(t)) w.__bvSeenShips.push(t);
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+      });
       await installTestWallet(page, investor);
 
       await page.goto(`${BASE}/subscribe`);
       await connectTestWallet(page);
-      await expect(page.getByText("체인에서 읽는 중…")).toHaveCount(0);
+      // 체인에서 읽은 뒤에만 보이는 값: 이 지갑이 청약한 3,000 USDC(데모 환율 1,400원)가 연간 한도에 잡힌다.
+      // 읽기 전 화면은 배 칸을 「읽는 중…」으로 두므로, 아래 배 확인은 체인 값을 본다
+      await expect(page.getByText("4,200,000 / 100,000,000원")).toBeVisible({ timeout: 30_000 });
       const title = page.getByRole("heading", { level: 1 });
 
       if (c.key === "listed") {
@@ -121,7 +151,7 @@ for (const c of CASES) {
         await expect(modal).toHaveCount(0);
         await expect(page.getByTestId("ship-not-on-map")).toHaveCount(0);
         await shotPage("page");
-        expect(warnings.filter((w) => w.includes("지도에 없는 선박"))).toEqual([]);
+        expect(warnings.filter((w) => w.includes("[lease]"))).toEqual([]);
         return;
       }
 
@@ -131,14 +161,17 @@ for (const c of CASES) {
       await expect.poll(() => shipPolls, { timeout: 20_000 }).toBeGreaterThanOrEqual(polled + 2);
       await shotPage("page");
       await expect(page.getByText("영도 파이오니어")).toHaveCount(0);
+      const seen = await page.evaluate(() => (window as unknown as { __bvSeenShips: string[] }).__bvSeenShips);
+      expect(seen.filter((t) => t.includes("영도 파이오니어"))).toEqual([]);
       await expect(page.getByText("부산 → 상하이")).toHaveCount(0);
       await expect(page.getByText("지도에 없는 선박").first()).toBeVisible();
       await expect(page.getByText("IMO 9876543").first()).toBeVisible();
       await expect(page.getByTestId("ship-now")).toHaveCount(0);
       await expect(page.getByTestId("ship-not-on-map")).toBeVisible();
       await expect(page.getByTestId("alert-modal")).toHaveCount(0);
-      // 돈 정보는 그대로: 투자 칸이 보이고 연간 한도에 청약한 금액이 잡힌다
+      // 돈 정보는 그대로: 투자 칸이 보이고, 연간 한도에 청약한 금액이 잡혀 있다(위에서 기다린 값)
       await expect(page.getByTestId("amount")).toBeVisible();
+      await expect(page.getByText("4,200,000 / 100,000,000원")).toBeVisible();
       expect(warnings.some((w) => w.includes("지도에 없는 선박") && w.includes("9876543") && w.includes("Haeundae Star"))).toBe(true);
 
       async function shotPage(name: string) {

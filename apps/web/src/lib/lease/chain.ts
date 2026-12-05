@@ -19,7 +19,7 @@ import {
 } from "@busan-voyage/client";
 import { type Connection, PublicKey, Transaction } from "@solana/web3.js";
 import { signAndSend } from "../solana/send";
-import { assetShip } from "./catalog";
+import { assetShip, sameVesselName, shipLabel } from "./catalog";
 import { claimTxFor, createTxHistory } from "./history";
 import type { LeaseSnapshot, LeaseSource, RoundInfo, TxSigner } from "./types";
 
@@ -36,14 +36,20 @@ function parseLease(address: string): PublicKey | null {
 
 const share = (amount: bigint, mine: bigint, sold: bigint) => (sold > 0n ? (amount * mine) / sold : 0n);
 
-/** 지도에 없는 선박 경고는 선박마다 한 번만(load는 폴링마다 돈다) */
+/** 선박 경고는 선박마다 한 번만(load는 폴링마다 돈다) */
 const warnedVessels = new Set<string>();
 function vesselShip(imo: number, name: string) {
   const ship = assetShip(imo, name);
   const key = `${imo}:${name}`;
-  if (ship.shipCode === null && !warnedVessels.has(key)) {
+  if (warnedVessels.has(key)) return ship;
+  const label = shipLabel(ship.shipCode);
+  if (!label) {
     warnedVessels.add(key);
     console.warn(`[lease] 지도에 없는 선박: IMO ${imo}, 이름 "${name}". 지도 배와 잇지 않고 체인 값을 그대로 보인다(lib/lease/catalog.ts SHIPS).`);
+  } else if (name.trim() && !sameVesselName(label, name)) {
+    // IMO는 맞는데 이름이 다르다: IMO를 잘못 적었을 수 있다. 화면은 IMO대로 그 배로 잇는다
+    warnedVessels.add(key);
+    console.warn(`[lease] IMO ${imo}는 지도의 ${label.name}(${label.nameEn})인데 체인 이름은 "${name}"이다. IMO대로 ${label.name}로 잇는다.`);
   }
   return ship;
 }

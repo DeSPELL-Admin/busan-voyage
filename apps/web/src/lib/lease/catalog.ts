@@ -64,9 +64,14 @@ function imoNumber(s: ShipLabel): number {
 export function shipForVessel(imo: number, name: string): ShipLabel | null {
   const ships = Object.values(SHIPS);
   if (imo !== 0) return ships.find((s) => imoNumber(s) === imo) ?? null;
+  if (!name.trim()) return null;
+  return ships.find((s) => sameVesselName(s, name)) ?? null;
+}
+
+/** 체인 이름이 이 배의 한글·영문 이름과 같은지(앞뒤 공백·대소문자 무시) */
+export function sameVesselName(ship: ShipLabel, name: string): boolean {
   const n = name.trim().toLowerCase();
-  if (!n) return null;
-  return ships.find((s) => s.name === n || s.nameEn.toLowerCase() === n) ?? null;
+  return ship.name.toLowerCase() === n || ship.nameEn.toLowerCase() === n;
 }
 
 /** 리스 자산 화면 정보의 선박 칸. 지도에 없는 선박이면 체인에 적힌 이름·IMO를 그대로 쓰고 shipCode는 null */

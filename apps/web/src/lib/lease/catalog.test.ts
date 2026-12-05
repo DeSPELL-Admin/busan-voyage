@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEMO_ASSET, assetShip, imoText, shipForVessel, shipLabel } from "./catalog.ts";
+import { DEMO_ASSET, SHIPS, assetShip, imoText, sameVesselName, shipForVessel, shipLabel } from "./catalog.ts";
 
 test("목록 IMO면 그 배(이름이 달라도 IMO가 맞으면 그 배)", () => {
   assert.equal(shipForVessel(9_800_002, "Yeongdo Pioneer")?.code, "SBL-B");
@@ -46,4 +46,11 @@ test("데모 자산은 지금대로 영도 파이오니어", () => {
 test("imoText: 0은 미기재", () => {
   assert.equal(imoText(9_876_543), "IMO 9876543");
   assert.equal(imoText(0), "IMO 미기재");
+});
+
+test("sameVesselName: 한글·영문 이름, 앞뒤 공백·대소문자 무시. 다른 이름은 아니다", () => {
+  const b = SHIPS["SBL-B"]!;
+  assert.equal(sameVesselName(b, " YEONGDO pioneer "), true);
+  assert.equal(sameVesselName(b, "영도 파이오니어"), true);
+  assert.equal(sameVesselName(b, "Busan Glory"), false);
 });
