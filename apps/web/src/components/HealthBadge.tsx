@@ -26,10 +26,10 @@ export function HealthBadge() {
       : state.kind === "error"
         ? "서버 연결 안 됨"
         : `서버 ok · DB ${state.body.db === "up" ? "연결됨" : "연결 안 됨"}`;
-  const dot = state.kind === "ok" && state.body.db === "up" ? "bg-green-600" : state.kind === "loading" ? "bg-gold" : "bg-eca";
+  const dot = state.kind === "ok" && state.body.db === "up" ? "bg-success" : state.kind === "loading" ? "bg-gold" : "bg-destructive";
 
   return (
-    <p role="status" className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-sm">
+    <p role="status" className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-sm">
       <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
       {text}
     </p>

@@ -1,30 +1,133 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-/* 지도 프로토타입 팔레트 (HANDOFF 8절) */
+/* 다크 테마는 <html class="dark">(next-themes, 기본은 시스템 설정을 따름) */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * 색 토큰(shadcn 이름). 컴포넌트는 이 토큰만 쓴다.
+ * 밝게: 지도 양피지 바탕 + 남색 글자, 주 단추는 지도 금색, 강조는 바다 청록.
+ * 어둡게: 지도 밤하늘 남색 바탕, 금색 주 단추는 그대로.
+ * shadcn 기본에 더한 것: success·warning·info(판정 배지·띠), teal(링크·막대), gold·parchment(귀여운 포인트).
+ */
 :root {
-  --panel: #fff8e8;
-  --line: #8a7a55;
-  --ink: #2b2116;
-  --gold: #e0a53a;
-  --eca: #c8371e;
-  --sea: #9cc3cf;
-  --land: #e8d7ac;
+  color-scheme: light;
+  --background: #faf7f0;
+  --foreground: #1f2a44;
+  --card: #ffffff;
+  --card-foreground: #1f2a44;
+  --popover: #ffffff;
+  --popover-foreground: #1f2a44;
+  --primary: #ffc93c;
+  --primary-foreground: #2a2112;
+  --secondary: #f3eee2;
+  --secondary-foreground: #1f2a44;
+  --muted: #f3eee2;
+  --muted-foreground: #687086;
+  --accent: #e8f4f4;
+  --accent-foreground: #14595d;
+  --destructive: #c8402f;
+  --border: #e7e1d3;
+  --input: #ddd5c3;
+  --ring: #2ba3a8;
+  --success: #18794e;
+  --success-soft: #e3f4ea;
+  --warning: #9a5b00;
+  --warning-soft: #fdf0d6;
+  --danger-soft: #fbe6e2;
+  --info: #14707a;
+  --info-soft: #e6f3f5;
+  --teal: #1e9aa0;
+  --gold: #ffc93c;
+  --parchment: #fff1d2;
+  --radius: 0.875rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #10142a;
+  --foreground: #e9ecf5;
+  --card: #171c35;
+  --card-foreground: #e9ecf5;
+  --popover: #1b2140;
+  --popover-foreground: #e9ecf5;
+  --primary: #ffc93c;
+  --primary-foreground: #241b07;
+  --secondary: #222846;
+  --secondary-foreground: #e9ecf5;
+  --muted: #222846;
+  --muted-foreground: #9aa3c0;
+  --accent: #183543;
+  --accent-foreground: #9fe3e6;
+  --destructive: #f0716a;
+  --border: rgb(255 255 255 / 9%);
+  --input: rgb(255 255 255 / 15%);
+  --ring: #4cc3c8;
+  --success: #4cc38a;
+  --success-soft: rgb(76 195 138 / 14%);
+  --warning: #f2b457;
+  --warning-soft: rgb(242 180 87 / 14%);
+  --danger-soft: rgb(240 113 106 / 14%);
+  --info: #6fd3d8;
+  --info-soft: rgb(76 195 200 / 12%);
+  --teal: #4cc3c8;
+  --gold: #ffc93c;
+  --parchment: #2a2f52;
 }
 
 @theme inline {
-  --color-panel: var(--panel);
-  --color-line: var(--line);
-  --color-ink: var(--ink);
+  --font-sans: var(--font-noto-sans), system-ui, sans-serif;
+  --font-heading: var(--font-jua), var(--font-noto-sans), sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-teal: var(--teal);
   --color-gold: var(--gold);
-  --color-eca: var(--eca);
-  --color-sea: var(--sea);
-  --color-land: var(--land);
-  --font-sans: var(--font-noto-sans);
-  --font-serif: var(--font-noto-serif);
+  --color-parchment: var(--parchment);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-body {
-  background: var(--sea);
-  color: var(--ink);
-  font-family: var(--font-noto-sans), sans-serif;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* 숫자는 자리 맞춤 */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }

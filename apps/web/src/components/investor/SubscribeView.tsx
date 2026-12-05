@@ -1,15 +1,29 @@
 "use client";
 
 // 청약 화면(와이어프레임 B). 원화로 금액을 받아 데모 환율로 시험 USDC(devnet·로컬)로 바꿔 subscribe를 보낸다.
+// 배치는 Centrifuge 상품 화면(제목 아래 숫자 한 줄 · 왼쪽 조건과 설명 · 오른쪽 붙어 있는 투자 칸)을 따른다.
 import { useWallet } from "@solana/wallet-adapter-react";
+import { CircleCheck, Coins, Ship, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
+import { ActionPanel, ActionPreview } from "@/components/bv/ActionPanel";
+import { AmountInput } from "@/components/bv/AmountInput";
+import { KeyValueList } from "@/components/bv/KeyValueList";
+import { LearnCards } from "@/components/bv/LearnCards";
+import { PageTitle } from "@/components/bv/PageTitle";
+import { StatCard, StatGrid } from "@/components/bv/StatGrid";
+import { Pill } from "@/components/bv/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { DEMO_ASSET, shipLabel } from "@/lib/lease/catalog";
 import { ANNUAL_LIMIT_KRW, DEMO_KRW_PER_USDC, formatAmount, krwToUsdcUnits, parseAmount, usdcUnitsToKrw } from "@/lib/money";
 import { useAlerts, type ShipStatus } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
 import { clusterLabel, solanaConfig } from "@/lib/solana/config";
-import { ActionResult, fmtDate } from "./ui";
+import { openTutorial } from "./Tutorial";
+import { ActionResult, fmtDate, pendingLabel } from "./ui";
 
 /** 결제에 쓰는 시험 USDC가 있는 망(devnet·로컬) */
 const NET_USDC = `${clusterLabel(solanaConfig.cluster)} USDC`;
@@ -25,7 +39,7 @@ const RISKS = [
 const MAX_INPUT_KRW = 1_000_000_000n;
 
 export function SubscribeView() {
-  const { snap, loadError, pending, act } = useLease();
+  const { snap, loadError, pending, phase, act } = useLease();
   const { connected, publicKey } = useWallet();
   const owner = publicKey?.toBase58() ?? null;
   const asset = snap?.asset ?? DEMO_ASSET;
@@ -100,179 +114,210 @@ export function SubscribeView() {
   const usedPct = Math.min(100, (usedKrw / ANNUAL_LIMIT_KRW) * 100);
   const orderPct = Math.min(100 - usedPct, (orderKrw / ANNUAL_LIMIT_KRW) * 100);
 
+  const soldPct = asset.maxSupply > 0n ? Number((asset.tokensSold * 1000n) / asset.maxSupply) / 10 : 0;
+
   return (
     <>
-      <div>
-        <h1 className="ttl">청약하기</h1>
-        <p className="lead">{ship.name}에 단 스크러버의 리스료를 나눠 받는 토큰(SBL)을 사요.</p>
+      <div className="grid gap-6">
+        <PageTitle
+          eyebrow={<>청약 · {ship.kind}</>}
+          title={<>{ship.name} 스크러버 리스</>}
+          badge={<Pill tone={asset.subscriptionOpen ? "success" : "muted"}>{asset.subscriptionOpen ? "모집 중" : "모집 마감"}</Pill>}
+          lead={<>{ship.name}에 단 스크러버의 리스료를 나눠 받는 토큰(SBL)을 사요.</>}
+        />
+        <StatGrid variant="inline">
+          <StatCard label="토큰 가격" value={<>{formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</>} tip="SBL 1개 값이에요. 데모는 1 USDC를 원화로 바꿔 받아요." />
+          <StatCard label="다음 배당일" value={nextRound ? fmtDate(nextRound.dueAt) : "—"} tip="리스료가 들어올 때마다(월 1회) 배당이 생겨요." />
+          <StatCard label="모집" value={<>{soldPct.toLocaleString("ko-KR")}%</>} tip={`${formatAmount(asset.tokensSold, 0)} / ${formatAmount(asset.maxSupply, 0)} SBL`} />
+          <StatCard label="지연 때 보관" value={<>{keep}%</>} tip={`리스료가 마감 뒤 ${asset.lateAfterDays}일을 넘겨 들어오면 그 회차 배당의 ${keep}%를 Reserve에 보관해요.`} />
+        </StatGrid>
       </div>
-      <div className="cols">
-        <div className="wide stack">
-          <section className="pn stack" aria-labelledby="prod-h">
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
-              <h2 id="prod-h" style={{ fontSize: 24 }}>
-                {ship.name} 스크러버 리스
-              </h2>
-              <span className="pill open">SBL 데모 상품</span>
-            </div>
-            <dl className="kv">
-              <div>
-                <dt>선박</dt>
-                <dd>
-                  {ship.kind} · {ship.imo}
-                </dd>
-              </div>
-              <div>
-                <dt>항로</dt>
-                <dd>{ship.route}</dd>
-              </div>
-              <div>
-                <dt>배당 주기</dt>
-                <dd>리스료가 들어올 때마다(월 1회)</dd>
-              </div>
-              <div>
-                <dt>다음 배당일</dt>
-                <dd>{nextRound ? fmtDate(nextRound.dueAt) : "정해지면 알려 드려요"}</dd>
-              </div>
-              <div>
-                <dt>토큰 가격</dt>
-                <dd>1 SBL = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</dd>
-              </div>
-              <div>
-                <dt>입금 보호 규칙</dt>
-                <dd>
-                  {asset.lateAfterDays}일 넘게 늦으면 {keep}% 보관
-                </dd>
-              </div>
-            </dl>
-            <ShipNow mapId={ship.mapId} />
-          </section>
 
-          <section className="pn stack" aria-labelledby="src-h">
-            <h2 id="src-h" style={{ fontSize: 20 }}>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="grid gap-6">
+          <Card role="region" className="gap-2 py-5" aria-labelledby="prod-h">
+            <CardHeader className="px-5">
+              <CardTitle id="prod-h" className="font-heading text-xl font-normal">
+                상품 조건
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-5">
+              <KeyValueList
+                items={[
+                  { label: "선박", value: <>{ship.kind} · {ship.imo}</> },
+                  { label: "항로", value: ship.route },
+                  { label: "배당 주기", value: "리스료가 들어올 때마다(월 1회)" },
+                  { label: "다음 배당일", value: nextRound ? fmtDate(nextRound.dueAt) : "정해지면 알려 드려요" },
+                  { label: "토큰 가격", value: <>1 SBL = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</> },
+                  {
+                    label: "입금 보호 규칙",
+                    value: <>{asset.lateAfterDays}일 넘게 늦으면 {keep}% 보관</>,
+                    tip: `정상 입금이 ${asset.releaseAfterNormal}번 이어지면 보관분이 풀려요. 규칙은 솔라나 프로그램에 있어요.`,
+                  },
+                ]}
+              />
+            </CardContent>
+          </Card>
+
+          <ShipNow mapId={ship.mapId} />
+
+          <section className="grid gap-3" aria-labelledby="src-h">
+            <h2 id="src-h" className="font-heading text-xl">
               수익은 어디서 나오나요?
             </h2>
-            <ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>
-              <li>선사가 스크러버를 쓰는 대가로 리스료를 DB증권 쪽 계좌에 내요.</li>
-              <li>DB증권이 받은 리스료를 솔라나 금고(Vault)에 넣어요. 넣은 기록은 누구나 볼 수 있어요.</li>
-              <li>SBL을 가진 만큼 배당이 생기고, 배당 화면에서 지갑으로 받아요.</li>
+            <ol className="grid gap-px overflow-hidden rounded-xl border bg-border">
+              {[
+                "선사가 스크러버를 쓰는 대가로 리스료를 DB증권 쪽 계좌에 내요.",
+                "DB증권이 받은 리스료를 솔라나 금고(Vault)에 넣어요. 넣은 기록은 누구나 볼 수 있어요.",
+                "SBL을 가진 만큼 배당이 생기고, 배당 화면에서 지갑으로 받아요.",
+              ].map((t, i) => (
+                <li key={i} className="flex items-start gap-3 bg-card px-4 py-3 text-sm">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{i + 1}</span>
+                  <span className="pt-0.5">{t}</span>
+                </li>
+              ))}
             </ol>
-            <p className="note">경제성 게이지는 미리 알려 주는 경보예요. 배당은 실제로 들어온 리스료로만 정해져요.</p>
+            <p className="text-xs text-muted-foreground">경제성 게이지는 미리 알려 주는 경보예요. 배당은 실제로 들어온 리스료로만 정해져요.</p>
           </section>
+
+          <LearnCards
+            title="처음이세요?"
+            cards={[
+              { icon: Ship, title: "스크러버가 뭐예요?", body: "배에 다는 배기가스 세탁기와 리스 구조", onOpen: () => openTutorial(0) },
+              { icon: Coins, title: "배당은 어떻게 받나요?", body: "리스료가 지분만큼 나뉘는 흐름", onOpen: () => openTutorial(1) },
+              { icon: ShieldCheck, title: "늦게 들어오면요?", body: "경보와 입금 보호 규칙의 차이", onOpen: () => openTutorial(2) },
+            ]}
+          />
         </div>
 
-        <section className="narrow pn stack" aria-labelledby="order-h">
-          <h2 id="order-h" style={{ fontSize: 22 }}>
-            얼마나 투자할까요?
-          </h2>
-          <label className="fld" htmlFor={amountId}>
-            투자 금액
-            <span className="amt">
-              <input
-                id={amountId}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="0"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                aria-describedby={limitId}
-                data-testid="amount"
-              />
-              <span>원</span>
-            </span>
-          </label>
-          <div className="chips" role="group" aria-label="빠른 금액">
-            {QUICK.map((q) => (
-              <button key={q} type="button" aria-pressed={krw === q} onClick={() => setInput(won.format(q))} data-testid={`quick-${q}`}>
-                {q / 10_000}만 원
-              </button>
-            ))}
+        <ActionPanel title="얼마나 투자할까요?">
+          <div className="grid gap-2">
+            <label htmlFor={amountId} className="text-sm text-muted-foreground">
+              투자 금액
+            </label>
+            <AmountInput
+              id={amountId}
+              unit="원"
+              inputMode="numeric"
+              placeholder="0"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              aria-describedby={limitId}
+              data-testid="amount"
+            />
+            <div className="flex flex-wrap gap-2" role="group" aria-label="빠른 금액">
+              {QUICK.map((q) => (
+                <Button
+                  key={q}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={krw === q}
+                  onClick={() => setInput(won.format(q))}
+                  data-testid={`quick-${q}`}
+                  className="h-8 rounded-full px-3 aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+                >
+                  {q / 10_000}만 원
+                </Button>
+              ))}
+            </div>
           </div>
-          <p className="small mute" style={{ margin: 0 }}>
-            {tokens !== null && units !== null && tokens > 0n ? (
-              <>
-                SBL {formatAmount(tokens, 0)}개 = {formatAmount(units, asset.usdcDecimals)} USDC (≈ {won.format(orderKrw)}원)
-              </>
-            ) : (
-              <>
-                SBL 1개 = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC. 데모는 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 {NET_USDC}로
-                결제해요.
-              </>
-            )}
-          </p>
 
-          <div id={limitId} className="stack" style={{ gap: 6 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14 }}>
-              <span>연간 투자 한도</span>
-              <span className="num">
+          {tokens !== null && units !== null && tokens > 0n ? (
+            <ActionPreview
+              rows={[
+                { label: "받는 SBL", value: <>{formatAmount(tokens, 0)}개</> },
+                { label: "내는 금액", value: <>{formatAmount(units, asset.usdcDecimals)} USDC</> },
+                { label: "원화로", value: <>≈ {won.format(orderKrw)}원</>, tone: "muted" },
+              ]}
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              SBL 1개 = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC. 데모는 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 {NET_USDC}로 결제해요.
+            </p>
+          )}
+
+          <div id={limitId} className="grid gap-1.5">
+            <div className="flex justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">연간 투자 한도</span>
+              <span className="tabular">
                 {won.format(usedKrw + orderKrw)} / {won.format(ANNUAL_LIMIT_KRW)}원
               </span>
             </div>
             <div
-              className={`bar${over ? " over" : ""}`}
+              className="flex h-2 overflow-hidden rounded-full bg-muted"
               role="meter"
               aria-label="연간 투자 한도 사용"
               aria-valuemin={0}
               aria-valuemax={ANNUAL_LIMIT_KRW}
               aria-valuenow={Math.min(ANNUAL_LIMIT_KRW, usedKrw + orderKrw)}
             >
-              <i style={{ width: `${usedPct}%` }} />
-              {orderPct > 0 ? <i style={{ width: `${orderPct}%` }} /> : null}
+              <i className="block h-full bg-teal" style={{ width: `${usedPct}%` }} />
+              {orderPct > 0 ? <i className={cn("block h-full", over ? "bg-destructive" : "bg-gold")} style={{ width: `${orderPct}%` }} /> : null}
             </div>
-            <span className="small mute">
+            <span className="text-xs text-muted-foreground">
               {/* 체인에는 이 상품의 누적 청약액만 있다. 여러 상품·해를 묶은 실제 한도는 증권사가 계좌 기준으로 본다 */}
               이 상품에 낸 {won.format(usedKrw)}원{orderKrw ? ` + 이번 ${won.format(orderKrw)}원` : ""}
               {inv ? ` · 내 USDC ${formatAmount(inv.usdcBalance, asset.usdcDecimals)}` : ""}
             </span>
           </div>
 
-          <fieldset className="risk">
-            <legend>투자 전 꼭 확인해 주세요</legend>
+          <fieldset className="grid gap-3 rounded-xl border p-4">
+            <legend className="px-1 text-sm font-medium">투자 전 꼭 확인해 주세요</legend>
             {RISKS.map((r, i) => (
-              <label key={i}>
-                <input
-                  type="checkbox"
+              <label key={i} className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">
+                <Checkbox
                   checked={checks[i]}
-                  onChange={(e) => setChecks((c) => c.map((v, j) => (j === i ? e.target.checked : v)))}
+                  onCheckedChange={(v) => setChecks((c) => c.map((x, j) => (j === i ? v === true : x)))}
                   data-testid={`risk-${i + 1}`}
+                  className="mt-0.5 size-5"
                 />
                 <span>{r}</span>
               </label>
             ))}
           </fieldset>
 
-          <button
-            type="button"
-            className="btn pri pay"
-            disabled={reason !== null || busy}
-            aria-describedby={reason ? reasonId : undefined}
-            onClick={pay}
-            data-testid="pay"
-          >
-            {busy ? "지갑 서명을 기다리는 중…" : "DB증권 계좌에서 결제"}
-          </button>
-          {reason ? (
-            <p id={reasonId} className="why-off">
-              {reason}
-            </p>
-          ) : null}
-          <p className="note" style={{ textAlign: "center" }}>
-            DB증권 계좌에서 결제돼요. 데모에서는 {NET_USDC}가 지갑에서 빠져나가요.
-          </p>
+          <div className="grid gap-2">
+            <Button
+              type="button"
+              className="h-12 w-full rounded-xl text-base font-semibold"
+              disabled={reason !== null || busy}
+              aria-describedby={reason ? reasonId : undefined}
+              onClick={pay}
+              data-testid="pay"
+            >
+              {busy ? pendingLabel(phase) : "DB증권 계좌에서 결제"}
+            </Button>
+            {reason ? (
+              <p id={reasonId} className="text-center text-sm text-muted-foreground">
+                {reason}
+              </p>
+            ) : null}
+            <p className="text-center text-xs text-muted-foreground">DB증권 계좌에서 결제돼요. 데모에서는 {NET_USDC}가 지갑에서 빠져나가요.</p>
+          </div>
           {received !== null ? (
-            <div className="box green" role="status">
+            <div className="flex items-start gap-2 rounded-xl bg-success-soft p-3 text-sm" role="status">
+              <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
               <p>
-                <b>청약했어요!</b> SBL {formatAmount(received, 0)}개를 받았어요.
+                <b className="font-semibold text-success">청약했어요!</b> SBL {formatAmount(received, 0)}개를 받았어요.
                 {inv ? ` 지금 가진 SBL은 ${formatAmount(inv.sblBalance, 0)}개예요.` : ""}
               </p>
             </div>
           ) : null}
           <ActionResult k="subscribe" okText="체인에 기록됐어요" />
-          {loadError ? <p className="err">상품 정보를 읽지 못했어요: {loadError}</p> : null}
-          <p className="note">
-            청약 뒤 배당은 <Link href="/dividends">배당 화면</Link>에서, 보관된 몫은 <Link href="/reserve">Reserve 화면</Link>에서 봐요.
+          {loadError ? <p className="text-sm text-destructive">상품 정보를 읽지 못했어요: {loadError}</p> : null}
+          <p className="border-t pt-3 text-xs text-muted-foreground">
+            청약 뒤 배당은{" "}
+            <Link className="text-teal underline-offset-4 hover:underline" href="/dividends">
+              배당 화면
+            </Link>
+            에서, 보관된 몫은{" "}
+            <Link className="text-teal underline-offset-4 hover:underline" href="/reserve">
+              Reserve 화면
+            </Link>
+            에서 봐요.
           </p>
-        </section>
+        </ActionPanel>
       </div>
     </>
   );
@@ -283,25 +328,33 @@ function ShipNow({ mapId }: { mapId: string }) {
   const s: ShipStatus | undefined = ships?.find((x) => x.id === mapId);
   if (!s) {
     return (
-      <div className="box sky" role="status">
+      <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" role="status">
+        <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-muted-foreground/40" />
         <p>
-          <b>지금 선박 상태</b> ·{" "}
+          <b className="font-semibold">지금 선박 상태</b> ·{" "}
           {shipsDown ? "선박 서버에 연결하지 못했어요. 지도에서 데모 항해를 볼 수 있어요." : ships ? "이 배의 항해 정보가 아직 없어요." : "읽는 중…"}
         </p>
       </div>
     );
   }
-  const tone = s.inEca || s.band === "caution" ? "amber" : s.band === "danger" ? "red" : "green";
+  const tone = s.inEca || s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
   const where = s.arrived ? "도착했어요" : s.inEca ? `배출규제해역(${s.zoneName ?? "ECA"})을 지나는 중` : "정상 항해 중";
   return (
-    <div className={`box ${tone}`} role="status" data-testid="ship-now">
-      <p>
-        <b>지금 선박 상태</b> · {where}
-        {s.sogKn !== null && !s.arrived ? ` · ${s.sogKn.toFixed(1)}노트` : ""}
-      </p>
-      <p style={{ color: "var(--ink)", fontSize: 15 }}>
-        경제성 게이지 {s.coverage.toFixed(1)}× {s.inEca ? "— 해역 안에서는 스크러버를 못 켜요. 배당은 입금 기준이라 그대로예요." : "— 알림용이라 배당과는 따로예요."}
-      </p>
+    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" role="status" data-testid="ship-now">
+      <span
+        aria-hidden="true"
+        className={cn("mt-1.5 size-2 shrink-0 rounded-full", tone === "warning" ? "bg-warning" : tone === "danger" ? "bg-destructive" : "bg-success")}
+      />
+      <div className="grid gap-0.5">
+        <p>
+          <b className="font-semibold">지금 선박 상태</b> · {where}
+          {s.sogKn !== null && !s.arrived ? ` · ${s.sogKn.toFixed(1)}노트` : ""}
+        </p>
+        <p className="text-muted-foreground">
+          경제성 게이지 <span className="tabular font-medium text-foreground">{s.coverage.toFixed(1)}×</span>{" "}
+          {s.inEca ? "— 해역 안에서는 스크러버를 못 켜요. 배당은 입금 기준이라 그대로예요." : "— 알림용이라 배당과는 따로예요."}
+        </p>
+      </div>
     </div>
   );
 }

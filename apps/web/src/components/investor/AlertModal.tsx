@@ -4,6 +4,10 @@
 // 경제성 알림(ECA·게이지)은 배당이 그대로라 「변화 없어요」, 입금 지연·미입금은 이번 회차 배당이 어떻게 바뀌는지 보인다.
 import Link from "next/link";
 import { useState } from "react";
+import { Pill } from "@/components/bv/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { DialogTop } from "./Dialog";
 import type { InvestorAlert } from "@/lib/alerts";
 import { shipByMapId } from "@/lib/lease/catalog";
 import type { AssetInfo } from "@/lib/lease/types";
@@ -87,77 +91,87 @@ function copyFor(alert: InvestorAlert, asset: AssetInfo): Copy {
   }
 }
 
+/** 띠에 쓰는 한 줄(입금 알림만 띠로 뜬다) */
+export function alertHeadline(alert: InvestorAlert): string {
+  if (alert.kind === "late") return `${alert.round}회차 리스료가 ${alert.daysLate !== null ? `${alert.daysLate}일 ` : ""}늦게 들어와 배당 일부가 Reserve에 보관됐어요.`;
+  if (alert.kind === "missed") return `${alert.round}회차 리스료가 들어오지 않아 이번 회차 배당은 없어요.`;
+  return "선박 경보가 있어요.";
+}
+
 export function AlertBody({ alert, asset, titleId, onClose }: { alert: InvestorAlert; asset: AssetInfo; titleId: string; onClose: () => void }) {
   const c = copyFor(alert, asset);
   const [basis, setBasis] = useState(false);
   const econ = alert.kind === "eca" || alert.kind === "gauge";
+  const rows = [
+    { k: "왜?", v: c.why },
+    { k: "지금은?", v: c.now },
+  ];
   return (
-    <div className="pn" data-testid="alert-modal" data-alert-kind={alert.kind}>
-      <div className="dh">
-        <div style={{ display: "grid", gap: 8 }}>
-          <span className={`badge ${alert.kind}`}>{c.badge}</span>
-          <h2 id={titleId}>{c.title}</h2>
-        </div>
-        <button type="button" className="x" aria-label="알림 닫기" onClick={onClose}>
-          ×
-        </button>
-      </div>
-      <div className="three">
-        <div>
-          <b>왜?</b>
-          <p>{c.why}</p>
-        </div>
-        <div>
-          <b>지금은?</b>
-          <p>{c.now}</p>
-        </div>
-        <div>
-          <b>내 배당</b>
-          <div className={`mine${c.mine.changed ? " changed" : ""}`}>
-            <b className="j" style={{ fontWeight: 400 }}>
-              {c.mine.head}
-            </b>
-            <p>{c.mine.body}</p>
+    <div className="grid gap-4" data-testid="alert-modal" data-alert-kind={alert.kind}>
+      <DialogTop onClose={onClose} closeLabel="알림 닫기">
+        <Pill tone={alert.kind === "missed" ? "danger" : "warning"} className="justify-self-start">
+          {c.badge}
+        </Pill>
+        <h2 id={titleId} className="font-heading text-2xl leading-snug">
+          {c.title}
+        </h2>
+      </DialogTop>
+      <dl className="grid gap-3 text-sm">
+        {rows.map((r) => (
+          <div key={r.k} className="grid gap-1 sm:grid-cols-[5rem_1fr] sm:gap-3">
+            <dt className="font-medium text-muted-foreground">{r.k}</dt>
+            <dd>{r.v}</dd>
           </div>
+        ))}
+        <div className="grid gap-1 sm:grid-cols-[5rem_1fr] sm:gap-3">
+          <dt className="font-medium text-muted-foreground">내 배당</dt>
+          <dd className={cn("grid gap-1 rounded-xl p-3", c.mine.changed ? "bg-warning-soft" : "bg-success-soft")}>
+            <b className={cn("font-semibold", c.mine.changed ? "text-warning" : "text-success")}>{c.mine.head}</b>
+            <p>{c.mine.body}</p>
+          </dd>
         </div>
-      </div>
-      <div>
-        <h3 style={{ fontSize: 17, marginBottom: 4 }}>앞으로 일어날 수 있는 일</h3>
-        <ol>
+      </dl>
+      <div className="grid gap-1.5">
+        <h3 className="text-sm font-semibold">앞으로 일어날 수 있는 일</h3>
+        <ol className="grid list-decimal gap-1 pl-5 text-sm text-muted-foreground marker:text-foreground">
           {c.next.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ol>
       </div>
       {econ && basis ? (
-        <div className="small" style={{ background: "#fff", border: "2px solid var(--line)", borderRadius: 14, padding: 12 }}>
-          <b className="j" style={{ fontWeight: 400 }}>
-            경제성 게이지 계산
-          </b>
+        <div className="grid gap-1 rounded-xl bg-muted/60 p-3 text-sm">
+          <b className="font-semibold">경제성 게이지 계산</b>
           <p>
             게이지 = 스크러버를 켠 시간 비율 × 하루 연료 사용량 × (저유황유 − 고유황유 값 차이) ÷ 하루치 리스료. 1×면 아낀 연료비로 그날 리스료를 딱 낼 수
             있다는 뜻이에요. 배출규제해역 안에서는 스크러버를 못 켜서 0×예요.
           </p>
         </div>
       ) : null}
-      <div className="acts">
+      <div className="flex flex-wrap justify-end gap-2">
         {econ ? (
           <>
-            <button type="button" className="btn" aria-expanded={basis} onClick={() => setBasis((b) => !b)}>
+            <Button type="button" variant="outline" className="h-10 px-4" aria-expanded={basis} onClick={() => setBasis((b) => !b)}>
               계산 근거 {basis ? "접기" : "보기"}
-            </button>
-            <Link className="btn pri" href="/" onClick={onClose}>
-              지도에서 배 보기
-            </Link>
+            </Button>
+            <Button asChild className="h-10 px-4">
+              <Link href="/" onClick={onClose}>
+                지도에서 배 보기
+              </Link>
+            </Button>
           </>
         ) : (
           <>
-            <Link className="btn" href="/reserve" onClick={onClose}>
-              Reserve 보기
-            </Link>
-            <Link className="btn pri" href="/dividends" onClick={onClose}>
-              배당 내역 보기
-            </Link>
+            <Button asChild variant="outline" className="h-10 px-4">
+              <Link href="/reserve" onClick={onClose}>
+                Reserve 보기
+              </Link>
+            </Button>
+            <Button asChild className="h-10 px-4">
+              <Link href="/dividends" onClick={onClose}>
+                배당 내역 보기
+              </Link>
+            </Button>
           </>
         )}
       </div>

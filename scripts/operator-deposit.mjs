@@ -22,11 +22,12 @@ import { parseArgs } from "node:util";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_CLOCK_PUBKEY, Transaction } from "@solana/web3.js";
 
 import * as sdk from "../packages/client/dist/index.js";
+// 운영자 화면과 같은 계산. Node 타입 지우기로 .ts를 바로 읽는다(Node 24)
+import { planDeposit as sharedPlanDeposit, SCRIPT_TEXT } from "../apps/web/src/lib/operator/plan.ts";
 
 export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 export const TESTNET_GENESIS = "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY";
-const DAY = 86_400;
 const KINDS = ["normal", "late", "missed"];
 const KIND_LABEL = { normal: "정상", late: "지연", missed: "미입금" };
 const USAGE =
@@ -155,7 +156,7 @@ export const formatUsdc = (units) => {
   return `${whole}${frac ? `.${frac}` : ""} USDC`;
 };
 
-const iso = (ts) => new Date(ts * 1000).toISOString().replace(".000Z", "Z");
+const iso = SCRIPT_TEXT.time;
 
 /**
  * 키파일(solana-keygen JSON 배열 64바이트)을 읽는다. 오류 글에 파일 내용을 넣지 않는다
@@ -185,9 +186,8 @@ export function loadKeypair(file, read = readFileSync) {
 }
 
 /**
- * 다음 회차에 적을 값을 정한다. 프로그램이 거절할 조건(회차 끝, 미래 입금 시각, 이른 미입금)은 보내기 전에 막는다.
- * 청약 0(NoTokensSold)은 계획은 세우되 blocker로 돌려준다(--dry-run은 촬영 전, 청약 전에도 계획을 보여 준다).
- * now는 블록 시계(유닉스 초)다.
+ * 다음 회차에 적을 값을 정한다(계산은 운영자 화면과 같은 apps/web/src/lib/operator/plan.ts).
+ * --round <n>을 받았으면 리스의 다음 회차가 n일 때만 계획한다.
  */
 export function planDeposit(lease, kind, amount, now, expectRound) {
   const round = lease.nextRound;
@@ -196,29 +196,7 @@ export function planDeposit(lease, kind, amount, now, expectRound) {
       `리스의 다음 회차는 #${round}인데 --round ${expectRound}를 받았어요. 앞 실행이 이미 기록됐는지 탐색기에서 보고, 맞는 회차로 다시 돌리세요.`,
     );
   }
-  if (round >= lease.totalRounds) throw new Error(`리스 기간이 끝났어요(${lease.totalRounds}회차 모두 기록됨).`);
-  const due = sdk.dueTs(lease, round);
-  const lateAfter = due + lease.lateGracePeriodSecs;
-  let paidAt;
-  if (kind === "normal") {
-    paidAt = Math.min(due - DAY, now);
-  } else if (kind === "late") {
-    // 유예가 끝나고 이틀 뒤(유예 7일이면 마감 9일 뒤, e2e depositNext와 같다). 아직 그 전이면 지금 시각
-    paidAt = Math.min(lateAfter + 2 * DAY, now);
-    if (paidAt <= lateAfter) {
-      throw new Error(`회차 #${round}은 아직 지연으로 적을 수 없어요. 마감 ${iso(due)} + 유예(${iso(lateAfter)})가 지나야 해요.`);
-    }
-  } else {
-    if (now <= lateAfter) {
-      throw new Error(`회차 #${round}은 아직 미입금으로 적을 수 없어요. 마감 + 유예(${iso(lateAfter)})가 지나야 해요.`);
-    }
-    paidAt = 0;
-  }
-  const status = kind === "missed" ? "missed" : sdk.previewRoundStatus(lease, round, paidAt);
-  if (status !== kind) throw new Error(`계산한 판정(${status})이 요청(${kind})과 달라요. 리스 규칙을 확인하세요.`);
-  const split = sdk.splitPayment(lease, amount, status);
-  const blocker = lease.tokensSold === 0n ? "아직 청약된 SBL이 없어요. 투자자가 먼저 청약해야 입금을 적을 수 있어요." : null;
-  return { round, due, paidAt, amount, status, ...split, blocker };
+  return sharedPlanDeposit(lease, kind, amount, now, SCRIPT_TEXT);
 }
 
 function explorerTx(signature, rpcUrl, cluster) {

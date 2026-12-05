@@ -44,6 +44,18 @@ E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 E2E_SHOTS=<스크린샷 폴더> pnp
 - `localnet.ts`는 RPC가 127.0.0.1·localhost가 아니거나 메인넷 제네시스면 멈춘다.
 - AIS 재생 서버(DES-869)는 띄우지 않고 `/api/ships`를 흉내 낸다.
 
+## 운영자 화면 (`chain/operator-flow.spec.ts`, DES-888)
+
+운영자 창(`/operator`)과 투자자 창(`/reserve`)을 따로 된 브라우저 맥락으로 나란히 열고, 운영자가 화면 단추로 정상 → 지연 → 미입금을 기록하면
+투자자 창의 회차표·알림 모달·Reserve가 따라 바뀌는지 본다. 운영자가 아닌 지갑으로 열면 세 단추가 꺼지고 까닭이 보이는지, 390px에서 가로 스크롤이 없는지도 본다.
+운영자 키는 `localnet.ts`가 메모리에서 만든 시험 키이고, 시험 지갑이 그 키로 서명한다.
+
+```bash
+E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 E2E_SHOTS=<스크린샷 폴더> pnpm -C apps/web e2e chain/operator-flow
+```
+
+`E2E_SHOTS`가 있으면 `operator-00-before` ~ `operator-03-missed`(두 창 나란히), `operator-04-phone`(390px), `operator-05-not-operator`를 찍는다.
+
 ## 웹을 체인에 붙이는 환경변수
 
 | 이름 | 값 |
