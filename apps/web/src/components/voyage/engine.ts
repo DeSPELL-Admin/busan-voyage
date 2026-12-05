@@ -825,7 +825,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     <div><div class="v" style="color:${badge.color}">${badge.panel}</div><div class="l">스크러버 경제성 · 오늘</div>${x ? `<div class="l">30일 평균 <b>${fmtCov(x.avg)}</b></div>` : ""}</div></div>
   <div class="st ${st.inEca ? "off" : "run"}">${st.inEca ? "■ ECA 안 — 스크러버 쉬는 중, 저유황유 사용" : "● 공해 — 스크러버 가동, 고유황유 사용"}</div>
   ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd></dl></div>` : ""}
-  ${m ? `<div class="mine" data-testid="ship-hold"><div class="sub">${esc(m.sub)}</div>${m.big ? `<div class="big">${esc(m.big)}</div>` : ""}${m.line ? `<div>${esc(m.line)}</div>` : ""}${m.note ? `<p>${esc(m.note)}</p>` : ""}${m.connect ? `<button class="btn" id="conn">지갑 연결</button>` : ""}</div>` : ""}
+  ${m ? `<div class="mine" data-testid="ship-hold"><div class="sub">${esc(m.sub)}</div>${m.big ? `<div class="big">${esc(m.big)}</div>` : ""}${m.lines.map((l) => `<div>${esc(l)}</div>`).join("")}${m.note ? `<p>${esc(m.note)}</p>` : ""}${m.connect ? `<button class="btn" id="conn">지갑 연결</button>` : ""}</div>` : ""}
   <button class="btn" id="see"></button>
   ${ph.subscribe ? `<button class="btn pri" id="sub">${esc(ph.subscribe)}</button>` : ""}`;
     KK = {};

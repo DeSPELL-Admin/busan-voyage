@@ -104,6 +104,8 @@ async function shot(page: Page, name: string, phone = false) {
   if (!phone) return;
   await page.setViewportSize({ width: 360, height: 780 });
   await page.waitForTimeout(800); // 좁은 화면 배치로 다시 그린다
+  // 좁은 화면의 패널은 높이 40%에서 스크롤된다. 내 보유 칸이 보이게 내린다
+  await page.getByTestId("ship-hold").evaluate((e) => e.scrollIntoView({ block: "end" }));
   await page.screenshot({ path: `${SHOTS}/map-holding-${name}-360.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
 }
@@ -111,6 +113,8 @@ async function shot(page: Page, name: string, phone = false) {
 const SAMPLE_DIGITS = /1,200 토큰|800 토큰|₩38,400|₩25,600/;
 
 test("지갑 없음 → 지도에서 연결 → 청약 3,000 → 지도 영도 파이오니어 패널에 체인 보유, 다른 배는 보유 없음", async ({ page }) => {
+  // 지도(3D)를 두 번 띄우고 next dev가 화면 셋을 처음 컴파일한다. 기본 120초로는 모자랄 때가 있다
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
@@ -157,7 +161,9 @@ test("지갑 없음 → 지도에서 연결 → 청약 3,000 → 지도 영도 �
   await pickShip(page, "B");
   await expect(hold.locator(".big")).toHaveText("3,000 토큰", { timeout: 30_000 });
   await expect(hold).toContainText("내 보유 · SBL-B");
-  await expect(hold).toContainText(/다음 배당 \d{4}년 \d{1,2}월 \d{1,2}일 · 예상 9,000 USDC \(≈ ₩12,600,000\)/);
+  // 다음 배당일은 시험 리스의 2회차 마감(0회차를 150일 전으로 둔 리스라 지난 날짜다)
+  await expect(hold).toContainText(/다음 배당 \d{4}년 \d{1,2}월 \d{1,2}일/);
+  await expect(hold).toContainText("예상 9,000 USDC (≈ ₩12,600,000)");
   await expect(page.locator("#ship #sub")).toHaveText("추가 청약");
   await expect(page.locator('#fleetList .sc[data-id="B"] [data-testid="fleet-hold"]')).toHaveText("내 보유 3,000");
   await expect(page.locator('#fleetList .sc[data-id="A"] [data-testid="fleet-hold"]')).toHaveCount(0);

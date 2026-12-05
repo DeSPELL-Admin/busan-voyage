@@ -74,7 +74,8 @@ export interface MineView {
   sub: string;
   /** 큰 숫자(「3,000 토큰」·「보유 없음」). null이면 큰 글자 없이 line만 */
   big: string | null;
-  line: string | null;
+  /** 큰 숫자 아래 줄들(다음 배당일, 예상 배당, 안내) */
+  lines: string[];
   /** 아래 작은 회색 글 */
   note: string | null;
   /** 지갑 연결 단추를 보일지 */
@@ -97,7 +98,7 @@ export function shipHolding(h: MapHoldings, ship: { mapId: string; code: string 
   if (h.mode === "demo") {
     return {
       mine: sample
-        ? { sub: `내 보유 · ${ship.code}`, big: `${n0.format(sample.hold)} 토큰`, line: `다음 배당 12/31 · 예상 ₩${n0.format(sample.est)}`, note: NOTE_PAID, connect: false }
+        ? { sub: `내 보유 · ${ship.code}`, big: `${n0.format(sample.hold)} 토큰`, lines: [`다음 배당 12/31 · 예상 ₩${n0.format(sample.est)}`], note: NOTE_PAID, connect: false }
         : null,
       subscribe: "추가 청약",
     };
@@ -106,27 +107,27 @@ export function shipHolding(h: MapHoldings, ship: { mapId: string; code: string 
   const held = isLease ? h.held : null;
   const subscribe = isLease ? (held ? "추가 청약" : "청약하기") : null;
   const sub = `내 보유 · ${ship.code}`;
-  if (h.wallet === "none") return { mine: { sub: "내 보유", big: null, line: "지갑을 연결하면 내 보유가 보여요", note: null, connect: true }, subscribe };
-  if (h.wallet === "reading") return { mine: { sub: "내 보유", big: null, line: "체인에서 읽는 중…", note: null, connect: false }, subscribe };
-  if (h.wallet === "error") return { mine: { sub: "내 보유", big: null, line: "보유를 읽지 못했어요. 잠시 뒤 다시 읽어요.", note: null, connect: false }, subscribe };
+  if (h.wallet === "none") return { mine: { sub: "내 보유", big: null, lines: ["지갑을 연결하면 내 보유가 보여요"], note: null, connect: true }, subscribe };
+  if (h.wallet === "reading") return { mine: { sub: "내 보유", big: null, lines: ["체인에서 읽는 중…"], note: null, connect: false }, subscribe };
+  if (h.wallet === "error") return { mine: { sub: "내 보유", big: null, lines: ["보유를 읽지 못했어요. 잠시 뒤 다시 읽어요."], note: null, connect: false }, subscribe };
   if (!held) {
     return {
-      mine: { sub, big: "보유 없음", line: isLease ? "청약하면 다음 회차부터 배당이 생겨요." : null, note: null, connect: false },
+      mine: { sub, big: "보유 없음", lines: isLease ? ["청약하면 다음 회차부터 배당이 생겨요."] : [], note: null, connect: false },
       subscribe,
     };
   }
-  return { mine: { sub, big: `${n0.format(held.tokens)} 토큰`, line: heldLine(held), note: held.estUsdc !== null ? NOTE_EST : NOTE_PAID, connect: false }, subscribe };
+  return { mine: { sub, big: `${n0.format(held.tokens)} 토큰`, lines: heldLines(held), note: held.estUsdc !== null ? NOTE_EST : NOTE_PAID, connect: false }, subscribe };
 }
 
 const NOTE_EST = "예상은 직전 회차 리스료 입금을 내 지분만큼 나눈 값이에요. 배당은 실제 입금으로 정해져요.";
 
-function heldLine(held: Held): string {
-  if (!held.nextDue) return "남은 배당 회차가 없어요";
+function heldLines(held: Held): string[] {
+  if (!held.nextDue) return ["남은 배당 회차가 없어요"];
   const est =
     held.estUsdc !== null
       ? `예상 ${formatAmount(held.estUsdc, held.usdcDecimals)} USDC (≈ ₩${n0.format(usdcUnitsToKrw(held.estUsdc))})`
       : "예상은 첫 리스료 입금 뒤 보여요";
-  return `다음 배당 ${fmtDate(held.nextDue)} · ${est}`;
+  return [`다음 배당 ${fmtDate(held.nextDue)}`, est];
 }
 
 /** 함대 목록 카드의 보유 표시. 체인 모드에서 실제 보유가 있는 배에만(데모 모드는 지금처럼 표시 없음) */
