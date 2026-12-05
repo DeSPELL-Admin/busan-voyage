@@ -53,7 +53,7 @@ export function WalletButton() {
           title={address}
         >
           <i aria-hidden="true" className="size-2 rounded-full bg-success" />
-          <span className="font-sans">{clusterLabel(solanaConfig.cluster)}</span>
+          <span className="font-sans max-sm:hidden">{clusterLabel(solanaConfig.cluster)}</span>
           {shortAddress(address)}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>

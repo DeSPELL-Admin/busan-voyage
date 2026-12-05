@@ -1,6 +1,7 @@
 "use client";
 
 // 첫 방문 튜토리얼 3단계(와이어프레임 A). 처음 투자자 화면에 오면 한 번 뜨고, 머리글 「처음이세요?」로 다시 연다.
+import { CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -33,8 +34,9 @@ export function TutorialButton() {
   }, []);
   return (
     <>
-      <Button type="button" variant="ghost" className="h-9 px-3" onClick={() => setAgain(0)}>
-        처음이세요?
+      <Button type="button" variant="ghost" className="h-9 px-3 max-sm:px-2" onClick={() => setAgain(0)}>
+        <CircleHelp className="sm:hidden" aria-hidden="true" />
+        <span className="max-sm:sr-only">처음이세요?</span>
       </Button>
       <Dialog open={open} onClose={close} labelledBy="tut-h">
         <TutorialSteps key={again ?? 0} start={again ?? 0} onDone={close} />
