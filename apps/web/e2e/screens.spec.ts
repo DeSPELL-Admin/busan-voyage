@@ -1,0 +1,107 @@
+// 데모 모드(가짜 구현) 화면 점검: 체인 없이 화면·지갑 연결·청약 단추 조건·알림 모달·콘솔 오류를 본다.
+// 웹을 NEXT_PUBLIC_LEASE_SOURCE 없이(=demo) 띄운다. E2E_MODE=chain이면 playwright.config가 이 파일을 고르지 않는다.
+import { expect, test } from "@playwright/test";
+import { Keypair } from "@solana/web3.js";
+import { connectTestWallet, installTestWallet } from "./test-wallet";
+
+const SHOTS = process.env.E2E_SHOTS;
+
+test("데모: 튜토리얼 → 지갑 연결 → 청약 → 배당 받기 → Reserve 해제", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" }); // next dev 표시는 찍지 않는다
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png`, fullPage: true });
+  };
+  // 서버(/api/ships)는 이 시험에서 띄우지 않으니 빈 목록으로 답한다
+  await page.route("**/api/ships", (r) => r.fulfill({ json: { replay: null, ships: [] } }));
+  await installTestWallet(page, Keypair.generate());
+
+  await page.goto("/subscribe");
+  const tut = page.getByRole("dialog");
+  await expect(tut.getByRole("heading", { name: "배에 다는 배기가스 세탁기" })).toBeVisible();
+  await shot("01-tutorial-1");
+  await tut.getByRole("button", { name: "다음" }).click();
+  await expect(tut.getByRole("heading", { name: "정수기 렌탈과 같은 구조예요" })).toBeVisible();
+  await tut.getByRole("button", { name: "다음" }).click();
+  await expect(tut.getByRole("heading", { name: "경보는 미리, 보호는 규칙대로" })).toBeVisible();
+  await shot("02-tutorial-3");
+  await tut.getByRole("link", { name: "청약 보러 가기" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await connectTestWallet(page);
+  await page.locator(".wal").click();
+  await expect(page.getByTestId("wallet-address")).toHaveText(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  await page.locator(".wal").click();
+
+  const pay = page.getByTestId("pay");
+  await page.getByTestId("quick-100000").click();
+  await expect(pay).toBeDisabled();
+  await page.getByTestId("risk-1").check();
+  await page.getByTestId("risk-2").check();
+  await expect(pay).toBeDisabled();
+  await page.getByTestId("risk-3").check();
+  await expect(pay).toBeEnabled();
+  await shot("03-subscribe-ready");
+  await pay.click();
+  await expect(page.getByText("청약했어요!")).toBeVisible();
+  await shot("04-subscribed");
+
+  // 데모 시나리오의 마지막 판정 회차는 정상이라 입금 알림은 안 뜬다. 배당 화면의 「왜 보관됐나요?」로 같은 모달을 연다
+  await page.getByRole("link", { name: "배당", exact: true }).click();
+  await page.getByRole("button", { name: "왜 보관됐나요?" }).click();
+  const modal = page.getByTestId("alert-modal");
+  await expect(modal).toContainText("왜?");
+  await expect(modal).toContainText("지금은?");
+  await expect(modal).toContainText("내 배당");
+  await shot("05-alert-late");
+  await modal.getByRole("button", { name: "알림 닫기" }).click();
+
+  await page.getByTestId("claim-all").click();
+  await expect(page.getByRole("status").filter({ hasText: "데모로 처리했어요" })).toBeVisible();
+  await shot("06-dividends-claimed");
+
+  await page.getByRole("link", { name: "Reserve", exact: true }).click();
+  await expect(page.getByTestId("reserve-held")).not.toHaveText("0 USDC");
+  await shot("07-reserve");
+  await page.getByTestId("release").click();
+  await expect(page.getByTestId("reserve-held")).toHaveText("0 USDC");
+  await page.getByTestId("reserve-claim").click();
+  await expect(page.getByRole("status").filter({ hasText: "데모로 처리했어요" })).toBeVisible();
+  await shot("08-reserve-released");
+
+  expect(errors).toEqual([]);
+});
+
+test("데모: 경제성 알림(ECA 진입)은 「변화 없어요」 모달로 뜬다", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  let inEca = false;
+  await page.route("**/api/ships", (r) =>
+    r.fulfill({
+      json: {
+        ships: [
+          { id: "B", inEca, zoneId: inEca ? "yangtze" : null, zoneName: inEca ? "장강 하구" : null, coverage: inEca ? 0 : 2.4, band: inEca ? "danger" : "safe", sogKn: 14.2, from: "부산", to: "상하이", arrived: false },
+        ],
+      },
+    }),
+  );
+  await page.addInitScript(() => window.localStorage.setItem("bv.tutorial.seen", "1"));
+  await installTestWallet(page, Keypair.generate());
+  await page.goto("/subscribe");
+  await connectTestWallet(page);
+  await expect(page.getByTestId("ship-now")).toContainText("정상 항해 중");
+  await page.getByTestId("quick-100000").click();
+  for (const i of [1, 2, 3]) await page.getByTestId(`risk-${i}`).check();
+  await page.getByTestId("pay").click();
+  await expect(page.getByText("청약했어요!")).toBeVisible();
+  inEca = true;
+  const modal = page.getByTestId("alert-modal");
+  await expect(modal).toBeVisible();
+  await expect(modal).toHaveAttribute("data-alert-kind", "eca");
+  await expect(modal).toContainText("변화 없어요");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-09-alert-eca.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});

@@ -7,19 +7,29 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\"",
+    "e2e": "playwright test"
   },
   "dependencies": {
+    "@busan-voyage/client": "workspace:*",
+    "@busan-voyage/shared": "workspace:*",
+    "@solana/wallet-adapter-base": "0.9.28",
+    "@solana/wallet-adapter-react": "0.15.40",
+    "@solana/web3.js": "1.99.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@busan-voyage/shared": "workspace:*"
+    "three": "0.160.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@solana/spl-token": "0.4.15",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "0.160.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",

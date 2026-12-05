@@ -26,7 +26,16 @@ services:
     environment:
       PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-voyage}:${POSTGRES_PASSWORD:-voyage-local}@db:5432/${POSTGRES_DB:-voyage}
+      # 서버는 쓰지 않는다. 컨테이너 안에서 녹화기(node dist/ais/recorder.js)를 돌릴 때만
       AISSTREAM_API_KEY: ${AISSTREAM_API_KEY:-}
+      # 리플레이. 비우면 서버 기본값(샘플, 60배속, 반복, 1초 갱신)
+      REPLAY_FILE: ${REPLAY_FILE:-}
+      REPLAY_SPEED: ${REPLAY_SPEED:-}
+      REPLAY_LOOP: ${REPLAY_LOOP:-}
+      REPLAY_TICK_MS: ${REPLAY_TICK_MS:-}
+      # POST /api/replay(배속·처음부터) 토큰. 비우면 조작을 모두 거절한다.
+      # REPLAY_TRUST_LOOPBACK은 caddy 뒤에서 켜지 않으므로 넘기지 않는다
+      REPLAY_CONTROL_TOKEN: ${REPLAY_CONTROL_TOKEN:-}
       SOLANA_CLUSTER: ${SOLANA_CLUSTER:-devnet}
       SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
       ORACLE_KEYPAIR_PATH: ${ORACLE_KEYPAIR_PATH:-}
@@ -39,6 +48,15 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile.web
+      # 브라우저가 쓰는 값은 빌드 때 번들에 박힌다. 값을 바꾸면 `up --build`로 다시 빌드한다.
+      # 비우면 데모 모드(거래를 보내지 않음), devnet, 망 기본 RPC, 같은 출처 /api, 배속 단추 끔
+      args:
+        NEXT_PUBLIC_LEASE_SOURCE: ${NEXT_PUBLIC_LEASE_SOURCE:-}
+        NEXT_PUBLIC_LEASE_ASSET: ${NEXT_PUBLIC_LEASE_ASSET:-}
+        NEXT_PUBLIC_SOLANA_CLUSTER: ${NEXT_PUBLIC_SOLANA_CLUSTER:-}
+        NEXT_PUBLIC_SOLANA_RPC_URL: ${NEXT_PUBLIC_SOLANA_RPC_URL:-}
+        NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-}
+        NEXT_PUBLIC_REPLAY_CONTROLS: ${NEXT_PUBLIC_REPLAY_CONTROLS:-}
     depends_on:
       - server
     restart: unless-stopped

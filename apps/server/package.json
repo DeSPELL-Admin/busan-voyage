@@ -8,16 +8,21 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test \"dist/**/*.test.js\""
+    "pretest": "tsc -p tsconfig.json",
+    "test": "node --test \"dist/**/*.test.js\"",
+    "record": "node dist/ais/recorder.js",
+    "make-sample": "tsx scripts/make-sample-replay.ts"
   },
   "dependencies": {
     "@busan-voyage/shared": "workspace:*",
+    "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.8",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24",
     "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   }

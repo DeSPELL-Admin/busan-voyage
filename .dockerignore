@@ -6,7 +6,11 @@ target
 .anchor
 test-ledger
 .git
-.env
-.env.*
+# 비밀값: 레포 어디의 env 파일도 빌드 맥락에 넣지 않는다(예시 파일만 남김).
+# apps/web 안의 env 파일이 들어가면 빈 NEXT_PUBLIC_ 빌드 인자 대신 그 값이 번들에 박힌다(DES-876)
+**/.env
+**/.env.*
+!**/.env.example
 docs
-data/ais-replay
+# 리플레이 샘플은 서버 이미지에 넣고, 녹화본만 뺀다(aisstream 약관 확인 전)
+data/ais-replay/recorded-*

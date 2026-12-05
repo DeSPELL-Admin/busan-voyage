@@ -1,0 +1,55 @@
+// 화면에 쓰는 리스 선박 이름표. 선박명·IMO는 데모 샘플이다(HANDOFF 10절 「가정」).
+// 온체인 LeaseAsset에는 이름 글자가 없어서, 선박 코드로 이 표를 찾아 붙인다.
+import type { AssetInfo } from "./types";
+
+export interface ShipLabel {
+  code: string;
+  name: string;
+  kind: string;
+  imo: string;
+  route: string;
+  /** 지도 선박 id(서버 /api/ships의 id와 같다고 본다) */
+  mapId: string;
+}
+
+export const SHIPS: Record<string, ShipLabel> = {
+  "SBL-A": { code: "SBL-A", name: "해운대 스타", kind: "벌크선", imo: "IMO 9800001", route: "부산 → 싱가포르", mapId: "A" },
+  "SBL-B": { code: "SBL-B", name: "영도 파이오니어", kind: "컨테이너선", imo: "IMO 9800002", route: "부산 → 상하이", mapId: "B" },
+};
+
+/** 데모 청약 대상. 상하이행 영도 파이오니어가 데모 3단계에서 ECA에 들어가고 5단계에서 입금이 늦는다. */
+export const DEFAULT_SHIP_CODE = "SBL-B";
+
+export function shipLabel(code: string | undefined): ShipLabel {
+  return SHIPS[code ?? ""] ?? SHIPS[DEFAULT_SHIP_CODE]!;
+}
+
+/** 가짜 구현이 쓰는 자산. 규칙 값은 DES-868 constants.rs(지연 7일·유보 30%·정상 2회 연속 해제, SBL 소수 0)와 같다. */
+export const DEMO_ASSET: AssetInfo = {
+  address: "DemoLeaseAsset1111111111111111111111111111",
+  shipName: SHIPS[DEFAULT_SHIP_CODE]!.name,
+  shipCode: DEFAULT_SHIP_CODE,
+  shipKind: SHIPS[DEFAULT_SHIP_CODE]!.kind,
+  sblMint: "DemoSbLMint11111111111111111111111111111111",
+  sblDecimals: 0,
+  usdcMint: "DemoUsdcMint1111111111111111111111111111111",
+  usdcDecimals: 6,
+  pricePerToken: 1_000_000n,
+  subscriptionOpen: true,
+  tokensSold: 30_000n,
+  maxSupply: 100_000n,
+  lateAfterDays: 7,
+  reserveBps: 3000,
+  releaseAfterNormal: 2,
+};
+
+/** 지도·서버 선박 id(A·B)로 이름표 찾기 */
+export function shipByMapId(id: string): ShipLabel | null {
+  return Object.values(SHIPS).find((s) => s.mapId === id) ?? null;
+}
+
+/** 온체인 LeaseAsset의 선박(IMO 숫자·이름)으로 선박 코드 찾기. 못 찾으면 기본 선박 */
+export function shipCodeForVessel(imo: number, name: string): string {
+  const hit = Object.values(SHIPS).find((s) => s.imo.replace(/\D/g, "") === String(imo) || s.name === name.trim());
+  return hit?.code ?? DEFAULT_SHIP_CODE;
+}

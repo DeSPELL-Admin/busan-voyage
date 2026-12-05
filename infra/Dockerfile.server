@@ -14,6 +14,10 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out ./
+# ECA 구역과 리플레이 샘플. 녹화본(recorded-*)은 .dockerignore로 뺀다
+COPY data/zones.geojson ./data/zones.geojson
+COPY data/ais-replay ./data/ais-replay
+ENV DATA_DIR=/app/data
 USER node
 EXPOSE 4000
 CMD ["node", "dist/index.js"]
