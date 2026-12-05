@@ -1,6 +1,6 @@
-# Busan Voyage — 프로젝트 핸드오프 (2026-12-03 기준)
+# Busan Voyage — 기획 맥락 (2026-12-03 기준)
 
-> 새 세션에 전달하는 맥락 문서. 아래 내용 중 "결정됨"은 바꾸지 말고, "가정"과 "열린 질문"은 확인 후 바꿔도 됨.
+> 해커톤 기간에 팀이 방향을 맞추려고 쓴 기획 메모. "결정됨"은 그대로 따랐고, "가정"과 "열린 질문"은 확인하며 바꿨다. 지금 구현과 다른 곳은 [README](../README.md)가 맞다.
 
 ---
 
@@ -136,7 +136,7 @@ scripts/  docs/
 
 ### 메인: 항해 지도 (프로토타입 있음)
 
-- 아트팩트: https://claude.ai/artifact/EMGEUP9iETSxf6ZxUB3xjQ (소스는 함께 보낸 `busan-voyage-map.html`)
+- 프로토타입: [`docs/prototype/busan-voyage-map.html`](prototype/busan-voyage-map.html)
 - 구현 방식
   - **Three.js r160** (importmap, jsdelivr)
   - Natural Earth 50m 해안선을 동아시아 범위로 잘라 단순화해서 HTML에 넣음
@@ -156,7 +156,7 @@ scripts/  docs/
   - 금 #E0A53A, ECA 빨강 #C8371E, 바다 #9CC3CF, 육지 #E8D7AC
   - 폰트: Noto Serif KR(제목) + Noto Sans KR
 
-### 나머지 화면 (와이어프레임: https://claude.ai/artifact/Fbc58agPEuFPhe4tE9ymZB)
+### 나머지 화면 (와이어프레임은 비공개 시안)
 
 - 투자자 화면
   - 튜토리얼(3단계)
@@ -233,8 +233,8 @@ scripts/  docs/
 
 ## 15. 기존 산출물
 
-- 기획안 문서: https://claude.ai/artifact/Uhxb3bnofQbrL8xW53pCnw
+- 기획안 문서(비공개)
   - ⚠️ 트리거 섹션이 게이지 기준 옛 버전임.
   - 고칠 것: 입금 지연 기준 트리거, 게이지 이름을 "스크러버 경제성"(알림용)으로, `subscribe` 추가, 데모를 청약으로 시작, 가정 vs 실제 추가.
-- 와이어프레임 캔버스: https://claude.ai/artifact/Fbc58agPEuFPhe4tE9ymZB
-- 지도 프로토타입: https://claude.ai/artifact/EMGEUP9iETSxf6ZxUB3xjQ (`busan-voyage-map.html`)
+- 와이어프레임 캔버스(비공개)
+- 지도 프로토타입: [`docs/prototype/busan-voyage-map.html`](prototype/busan-voyage-map.html)
