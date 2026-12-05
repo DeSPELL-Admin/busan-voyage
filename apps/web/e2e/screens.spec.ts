@@ -2,6 +2,7 @@
 // 웹을 NEXT_PUBLIC_LEASE_SOURCE 없이(=demo) 띄운다. E2E_MODE=chain이면 playwright.config가 이 파일을 고르지 않는다.
 import { expect, test } from "@playwright/test";
 import { Keypair } from "@solana/web3.js";
+import { mockVoyageServer, openMap, pickShip } from "./map-mock";
 import { connectTestWallet, installTestWallet } from "./test-wallet";
 
 const SHOTS = process.env.E2E_SHOTS;
@@ -106,5 +107,37 @@ test("데모: 경제성 알림(ECA 진입)은 「변화 없어요」 모달로 �
   // 게이지는 지도 배지와 같은 말 「ECA 안 · 쉬는 중」(DES-922, 전에는 「쉬는 중」만)
   await expect(page.getByTestId("ship-now-gauge")).toHaveText("ECA 안 · 쉬는 중");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-09-alert-eca.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("데모: 지도 패널의 내 보유는 지금처럼 샘플 숫자와 「데모용 샘플」 안내(DES-940)", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => window.localStorage.setItem("bv.tutorial.seen", "1"));
+  await mockVoyageServer(page);
+  // 데모 모드는 지갑을 붙여도 샘플을 보인다
+  await installTestWallet(page, Keypair.generate());
+  await page.goto("/subscribe");
+  await connectTestWallet(page);
+  await page.getByRole("link", { name: "항해 지도" }).click();
+  await openMap(page);
+  await pickShip(page, "B");
+  const hold = page.getByTestId("ship-hold");
+  await expect(hold.locator(".big")).toHaveText("800 토큰");
+  await expect(hold).toContainText("다음 배당 12/31 · 예상 ₩25,600");
+  await expect(page.locator("#ship #sub")).toHaveText("추가 청약");
+  await expect(page.getByTestId("fleet-hold")).toHaveCount(0);
+  if (info.project.name === "desktop") {
+    await expect(page.locator("#fleet .ttl")).toHaveText("내 리스 선박");
+    await expect(page.locator("#fleet .note")).toHaveText("보유·배당은 데모용 샘플이에요.");
+  }
+  if (SHOTS) {
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-map-holding-04-demo.png` });
+  }
+  await pickShip(page, "A");
+  await expect(hold.locator(".big")).toHaveText("1,200 토큰");
   expect(errors).toEqual([]);
 });

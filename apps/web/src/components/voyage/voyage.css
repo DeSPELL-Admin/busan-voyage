@@ -77,6 +77,10 @@
 .vm .mine .big{font:600 22px var(--font-noto-sans),sans-serif;font-variant-numeric:tabular-nums}
 .vm .mine p{margin:4px 0 0;font-size:13px;color:var(--mute)}
 .vm #see{width:100%;margin-top:12px}
+/* 지갑이 없을 때 「내 보유」 칸의 연결 단추(DES-940) */
+.vm #conn{width:100%;margin-top:8px}
+/* 함대 카드의 실제 보유 표시(체인 모드에서 보유가 있는 배만, DES-940) */
+.vm .sc .hold{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--teal);background:color-mix(in srgb,var(--teal) 14%,transparent);white-space:nowrap;vertical-align:2px}
 .vm #sub{width:100%;margin-top:8px}
 .vm #tick{left:50%;transform:translateX(-50%);bottom:var(--o);width:min(520px,calc(100vw - 820px));padding:7px 16px;font-size:13px;display:flex;gap:10px;align-items:center;overflow:hidden;white-space:nowrap;border-radius:999px}
 .vm #tick b{flex:none}

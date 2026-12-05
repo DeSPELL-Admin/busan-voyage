@@ -1,22 +1,47 @@
 "use client";
 
 // 메인 지도: 작은 3D 지구 위의 리스 선박. 패널 뼈대는 여기서 그리고, 내용과 캔버스는 engine.ts가 채운다.
+import { useWallet } from "@solana/wallet-adapter-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fleetNote, mapHoldings, type MapHoldings } from "@/lib/lease/holding";
+import { useLease } from "../investor/LeaseProvider";
 import { MapWalletPill } from "../investor/MapWalletPill";
+import { WalletPicker } from "../investor/WalletButton";
+import type { Voyage } from "./engine";
 import "./voyage.css";
+
+/** 보유 상태를 견주는 글자(같으면 패널을 다시 그리지 않는다. LeaseProvider는 6초마다 새 객체로 다시 읽는다) */
+const holdingsKey = (h: MapHoldings) => JSON.stringify(h, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
 
 export function VoyageMap() {
   const root = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const [picking, setPicking] = useState(false);
 
-  // 선박 패널의 「추가 청약」(engine.ts가 그림)을 청약 화면으로 잇는다
+  // 「내 보유」: 데모는 샘플, 체인은 지갑의 실제 SBL 보유(DES-940)
+  const { source, snap, loadError } = useLease();
+  const { publicKey } = useWallet();
+  const fresh = mapHoldings({ kind: source.kind, connected: !!publicKey, snap, loadError });
+  const key = holdingsKey(fresh);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 값이 같으면(key) 같은 객체를 둔다
+  const holdings = useMemo(() => fresh, [key]);
+  const holdingsRef = useRef(holdings);
+  const voyage = useRef<Voyage | null>(null);
+  useEffect(() => {
+    holdingsRef.current = holdings;
+    voyage.current?.setHoldings(holdings);
+  }, [holdings]);
+
+  // 선박 패널의 청약 단추는 청약 화면으로, 「지갑 연결」은 지갑 고르기로 잇는다(engine.ts가 그림)
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     const go = (e: MouseEvent) => {
-      if (e.target instanceof Element && e.target.closest("#sub")) router.push("/subscribe");
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest("#sub")) router.push("/subscribe");
+      if (e.target.closest("#conn")) setPicking(true);
     };
     el.addEventListener("click", go);
     return () => el.removeEventListener("click", go);
@@ -25,15 +50,15 @@ export function VoyageMap() {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    let stop: (() => void) | undefined;
     let cancelled = false;
     // three.js는 첫 화면 묶음에서 빼고 따로 불러온다
     import("./engine").then(({ startVoyage }) => {
-      if (!cancelled) stop = startVoyage(el);
+      if (!cancelled) voyage.current = startVoyage(el, holdingsRef.current);
     });
     return () => {
       cancelled = true;
-      stop?.();
+      voyage.current?.stop();
+      voyage.current = null;
     };
   }, []);
 
@@ -69,13 +94,14 @@ export function VoyageMap() {
       </div>
 
       <aside id="fleet" className="fp">
-        <div className="ttl">내 리스 선박</div>
+        {/* 데모는 샘플 보유가 있는 「내 리스 선박」, 체인은 지갑과 상관없는 「리스 선박」(내 보유는 카드에 따로 표시) */}
+        <div className="ttl">{source.kind === "demo" ? "내 리스 선박" : "리스 선박"}</div>
         <div className="list" id="fleetList" />
         <label className="tg">
           <input type="checkbox" id="ghosts" defaultChecked /> 주변 선박 표시
         </label>
         <button className="btn pri" id="tourBtn">▶ 항해 투어 보기</button>
-        <div className="note">보유·배당은 데모용 샘플이에요.</div>
+        <div className="note">{fleetNote(holdings)}</div>
       </aside>
 
       <aside id="ship" className="fp" />
@@ -157,6 +183,7 @@ export function VoyageMap() {
         </div>
       </div>
       <div id="fps" hidden />
+      <WalletPicker open={picking} onClose={() => setPicking(false)} />
     </div>
   );
 }
