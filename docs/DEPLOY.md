@@ -38,10 +38,10 @@ gcloud services enable compute.googleapis.com
 gcloud compute addresses create bv-ip --region $REGION
 IP=$(gcloud compute addresses describe bv-ip --region $REGION --format='value(address)'); echo $IP
 
-# 2) 방화벽: 80·443(TCP)과 HTTP/3(UDP 443)만 연다. SSH는 기본 네트워크의 default-allow-ssh를 쓴다
+# 2) 방화벽: TCP 80·443만 연다(compose가 caddy의 UDP 443을 열지 않아 HTTP/3는 쓰지 않는다). SSH는 기본 네트워크의 default-allow-ssh를 쓴다
 gcloud compute firewall-rules create bv-web \
   --network default --direction INGRESS --source-ranges 0.0.0.0/0 \
-  --allow tcp:80,tcp:443,udp:443 --target-tags bv-web
+  --allow tcp:80,tcp:443 --target-tags bv-web
 
 # 3) VM: e2-medium(2 vCPU 공유, 4GB). 웹 이미지(next build)를 VM 안에서 빌드하므로 e2-small(2GB)보다 크게 둔다
 gcloud compute instances create $VM --zone $ZONE \
