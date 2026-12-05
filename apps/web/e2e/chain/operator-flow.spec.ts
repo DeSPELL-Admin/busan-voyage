@@ -171,11 +171,15 @@ test("운영자 화면에서 정상 → 지연 → 미입금을 기록하면 투
   await expect(inv.getByTestId("reserve-round-1")).toContainText("3,000 USDC");
   await sideBySide(browser, "01-normal", op, inv);
 
-  // ── 지연 입금: 투자자 창에 알림 모달과 Reserve ─────────
+  // ── 지연 입금: 투자자 창에 알림 띠(「자세히」로 모달)와 Reserve ─────────
+  await op.getByTestId("op-tab-late").click();
   await op.getByTestId("op-record-late").click();
   await expect(op.getByTestId("op-done")).toContainText("2회차 지연 입금을 기록했어요", { timeout: 40_000 });
+  const notice = inv.getByTestId("deposit-notice");
+  await expect(notice).toHaveAttribute("data-alert-kind", "late", { timeout: 20_000 });
+  await notice.getByRole("button", { name: "자세히" }).click();
   const modal = inv.getByTestId("alert-modal");
-  await expect(modal).toBeVisible({ timeout: 20_000 });
+  await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute("data-alert-kind", "late");
   await sideBySide(browser, "02-late", op, inv);
   await modal.getByRole("button", { name: "알림 닫기" }).click();
@@ -183,9 +187,12 @@ test("운영자 화면에서 정상 → 지연 → 미입금을 기록하면 투
   await expect(inv.getByTestId("reserve-round-2")).toContainText("지연");
 
   // ── 미입금 ─────────────────────────────
+  await op.getByTestId("op-tab-missed").click();
   await op.getByTestId("op-record-missed").click();
   await expect(op.getByTestId("op-done")).toContainText("3회차 미입금을 기록했어요", { timeout: 40_000 });
-  await expect(modal).toBeVisible({ timeout: 20_000 });
+  await expect(notice).toHaveAttribute("data-alert-kind", "missed", { timeout: 20_000 });
+  await notice.getByRole("button", { name: "자세히" }).click();
+  await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute("data-alert-kind", "missed");
   await sideBySide(browser, "03-missed", op, inv);
   await modal.getByRole("button", { name: "알림 닫기" }).click();
@@ -196,6 +203,7 @@ test("운영자 화면에서 정상 → 지연 → 미입금을 기록하면 투
 
   // ── 390px ─────────────────────────────
   await op.setViewportSize({ width: 390, height: 844 });
+  await op.getByTestId("op-tab-normal").click();
   await expect(op.getByTestId("op-record-normal")).toBeVisible();
   const overflow = await op.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);

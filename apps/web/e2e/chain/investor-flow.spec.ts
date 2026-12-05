@@ -191,10 +191,16 @@ test("청약 → 정상 입금 claim → 지연 입금 Reserve·알림 → 정�
   await expect(page.getByText("받았어요 ✓").first()).toBeVisible();
   await shot(page, "04-dividends-claimed");
 
-  // ── 5단계: 지연 입금 → 알림 모달 → Reserve ─────────────
+  // ── 5단계: 지연 입금 → 맨 위 알림 띠 → 「자세히」로 모달 → Reserve ─────────────
   await depositNext(demo, "late");
+  const notice = page.getByTestId("deposit-notice");
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveAttribute("data-alert-kind", "late");
   const modal = page.getByTestId("alert-modal");
-  await expect(modal).toBeVisible({ timeout: 30_000 });
+  await expect(modal).toHaveCount(0); // 띠만 뜨고 모달은 저절로 열지 않는다
+  await shot(page, "05a-notice-late");
+  await notice.getByRole("button", { name: "자세히" }).click();
+  await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute("data-alert-kind", "late");
   await expect(modal).toContainText("왜?");
   await expect(modal).toContainText("지금은?");
@@ -237,10 +243,13 @@ test("청약 → 정상 입금 claim → 지연 입금 Reserve·알림 → 정�
 
   // ── 미입금 회차: 표에 「미입금」, 알림 모달 ───────────
   await depositNext(demo, "missed");
-  await expect(modal).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveAttribute("data-alert-kind", "missed", { timeout: 30_000 });
+  await notice.getByRole("button", { name: "자세히" }).click();
+  await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute("data-alert-kind", "missed");
   await shot(page, "09-alert-missed");
   await modal.getByRole("button", { name: "알림 닫기" }).click();
+  await expect(notice).toHaveCount(0); // 모달을 닫으면 그 회차 띠도 다시 뜨지 않는다
   await expect(page.getByTestId("reserve-round-5")).toContainText("미입금");
   await page.getByRole("link", { name: "배당", exact: true }).click();
   await expect(page.getByText("받았어요 ✓").first()).toBeVisible();

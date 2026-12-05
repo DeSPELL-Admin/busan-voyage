@@ -1,14 +1,16 @@
 "use client";
 
-// 알림을 모아 하나씩 모달로 띄운다. 지도 화면에서도 뜨도록 루트에 깐다.
-//   경제성 알림: 서버 /api/ships를 몇 초마다 읽어 내가 가진 배가 ECA에 들어가거나 게이지가 위험이면.
+// 알림을 모은다. 지도 화면에서도 뜨도록 루트에 깐다.
+//   경제성 알림: 서버 /api/ships를 몇 초마다 읽어 내가 가진 배가 ECA에 들어가거나 게이지가 위험이면 모달로 띄운다.
 //     읽은 선박 상태는 청약 화면의 「지금 선박 상태」도 같이 쓴다.
-//   입금 지연 알림: 판정이 끝난 마지막 회차가 지연·미입금이면(회차마다 한 번, 브라우저에 기억).
+//   입금 지연 알림: 판정이 끝난 마지막 회차가 지연·미입금이면 투자자 화면 맨 위 띠(DepositNotice)로 알린다.
+//     모달은 띠의 「자세히」를 눌렀을 때만 연다. 띠의 ×나 모달 닫기로 닫으면 회차마다 브라우저에 기억한다.
 import { useWallet } from "@solana/wallet-adapter-react";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { depositAlerts, gaugeAlerts, lastSettledRound, type InvestorAlert, type ShipGaugeInput } from "@/lib/alerts";
 import { DEMO_ASSET, shipLabel } from "@/lib/lease/catalog";
-import { AlertBody } from "./AlertModal";
+import { NoticeBar } from "@/components/bv/NoticeBar";
+import { AlertBody, alertHeadline } from "./AlertModal";
 import { Dialog } from "./Dialog";
 import { useLease } from "./LeaseProvider";
 
@@ -30,8 +32,12 @@ interface AlertCtx {
   ships: ShipStatus[] | null;
   /** 마지막 읽기가 실패했는지 */
   shipsDown: boolean;
+  /** 띠로 알릴 입금 지연·미입금 알림(모달로 연 동안은 null) */
+  deposit: InvestorAlert | null;
+  /** 띠를 닫는다(그 회차는 다시 알리지 않음) */
+  dismissDeposit(): void;
 }
-const Ctx = createContext<AlertCtx>({ show() {}, ships: null, shipsDown: false });
+const Ctx = createContext<AlertCtx>({ show() {}, ships: null, shipsDown: false, deposit: null, dismissDeposit() {} });
 export const useAlerts = () => useContext(Ctx);
 
 type StoreKind = "localStorage" | "sessionStorage";
@@ -179,7 +185,12 @@ export function AlertCenter({ children }: { children: ReactNode }) {
       : null;
 
   const mine = queue.filter((x) => x.owner === owner);
-  const current = mine[0]?.alert ?? depositAlert;
+  const current = mine[0]?.alert ?? null;
+  const deposit = depositAlert && !mine.some((x) => x.alert.key === depositAlert.key) ? depositAlert : null;
+  const depositKeyOf = deposit?.key ?? null;
+  const dismissDeposit = useCallback(() => {
+    if (depositKey && depositKeyOf) addDismissed(depositKey, depositKeyOf);
+  }, [depositKey, depositKeyOf]);
   const dismiss = useCallback(() => {
     if (!current) return;
     // 입금 알림은 「왜 보관됐나요?」로 다시 띄운 것이든 저절로 뜬 것이든 닫으면 기억한다
@@ -191,16 +202,35 @@ export function AlertCenter({ children }: { children: ReactNode }) {
       show: (alert) => setQueue((q) => [{ owner, alert }, ...q.filter((x) => !(x.owner === owner && x.alert.key === alert.key))]),
       ships,
       shipsDown,
+      deposit,
+      dismissDeposit,
     }),
-    [owner, ships, shipsDown],
+    [owner, ships, shipsDown, deposit, dismissDeposit],
   );
 
   return (
     <Ctx.Provider value={ctx}>
       {children}
-      <Dialog open={current !== null} onClose={dismiss} labelledBy={titleId}>
+      <Dialog open={current !== null} onClose={dismiss} labelledBy={titleId} className="max-w-[min(36rem,calc(100vw-24px))]">
         {current ? <AlertBody key={current.key} alert={current} asset={snap?.asset ?? DEMO_ASSET} titleId={titleId} onClose={dismiss} /> : null}
       </Dialog>
     </Ctx.Provider>
+  );
+}
+
+/** 투자자 화면 맨 위 띠: 입금 지연·미입금. 「자세히」를 누르면 그때 모달을 연다(참고: Drift 맨 위 알림 띠) */
+export function DepositNotice() {
+  const { deposit, show, dismissDeposit } = useAlerts();
+  if (!deposit) return null;
+  return (
+    <NoticeBar
+      tone={deposit.kind === "missed" ? "danger" : "warning"}
+      onMore={() => show(deposit)}
+      onDismiss={dismissDeposit}
+      data-testid="deposit-notice"
+      data-alert-kind={deposit.kind}
+    >
+      {alertHeadline(deposit)}
+    </NoticeBar>
   );
 }
