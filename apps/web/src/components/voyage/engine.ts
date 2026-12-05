@@ -10,7 +10,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { ReplayControlRequest, ReplayStatus, ShipState, ShipTrackResponse, WsServerMessage, ZonesResponse } from "@busan-voyage/shared";
 import {
-  BUSAN, DESERTS, FALLBACK_ZONES, GHOST_ROUTES, MOUNTAINS, PORTS, SHIP_SAMPLES, TOUR_TEXT, WHALES,
+  DESERTS, FALLBACK_ZONES, GHOST_ROUTES, MOUNTAINS, PORTS, SHIP_SAMPLES, TOUR_TEXT, WHALES,
   covBadge, fmtCov, zonesFromGeoJson, type LonLat, type ShipSample, type Zone,
 } from "./data";
 import { REPLAY_CONTROLS, apiUrl, getJson, wsUrl } from "./api";
@@ -36,10 +36,6 @@ type V3 = THREE.Vector3;
 const ll2v = (lon: number, lat: number, r = 1, o = new V3()) => {
   const a = lon * D2R, b = lat * D2R;
   return o.set(Math.cos(b) * Math.cos(a) * r, Math.sin(b) * r, -Math.cos(b) * Math.sin(a) * r);
-};
-const v2ll = (v: V3): LonLat => {
-  const n = v.clone().normalize();
-  return [Math.atan2(-n.z, n.x) / D2R, Math.asin(n.y) / D2R];
 };
 const hav = (a: LonLat, b: LonLat) => {
   const R = 6371, dl = (b[1] - a[1]) * D2R, dn = (b[0] - a[0]) * D2R;
@@ -782,7 +778,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   const NET_TXT = {
     idle: "서버에 연결하는 중…",
     off: "서버에 연결할 수 없어요. 다시 연결하는 중이에요.",
-    nodata: "서버가 항적 리플레이를 읽지 못했어요. 다시 연결하는 중이에요.",
+    nodata: "선박 위치를 읽지 못했어요. 다시 연결하는 중이에요.",
   };
   function renderFleet() {
     const note = net === "on" && STO.length ? "" : `<div class="net ${net === "idle" || net === "on" ? "" : "bad"}" role="status">${net === "on" ? NET_TXT.idle : NET_TXT[net]}</div>`;
@@ -818,10 +814,10 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     <circle cx="100" cy="100" r="12" fill="#FFC93C" stroke="#2E3A59" stroke-width="4"/></svg>
     <div><div class="v" style="color:${badge.color}">${badge.panel}</div><div class="l">스크러버 경제성 · 오늘</div>${x ? `<div class="l">30일 평균 <b>${fmtCov(x.avg)}</b></div>` : ""}</div></div>
   <div class="st ${st.inEca ? "off" : "run"}">${st.inEca ? "■ ECA 안 — 스크러버 쉬는 중, 저유황유 사용" : "● 공해 — 스크러버 가동, 고유황유 사용"}</div>
-  ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd><dt>계산</dt><dd>${st.inEca ? "가동 0시간 → 0×" : `${x.fuel}×${x.spread}÷${x.lease}`}</dd></dl></div>
+  ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd></dl></div>
   <div class="mine"><div class="sub">내 보유 · ${esc(st.code)}</div><div class="big">${x.hold.toLocaleString()} 토큰</div>
   <div>다음 배당 12/31 · 예상 ₩${x.est.toLocaleString()}</div>
-  <p>배당은 선사의 실제 리스료 입금 기준이에요. 게이지가 내려가도 입금이 정상이면 배당은 그대로예요.</p></div>` : ""}
+  <p>배당은 선사의 실제 리스료 입금 기준이에요.</p></div>` : ""}
   <button class="btn" id="see"></button>
   <button class="btn pri" id="sub">추가 청약</button>`;
     KK = {};
@@ -833,10 +829,10 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   function updShip() {
     const s = sel;
     if (!s || !KK.pos) return;
-    const st = s.st, h = s.h, pct = s.route.L > 0 ? (s.d / s.route.L) * 100 : 100, left = Math.max(0, s.route.L - s.d);
+    const st = s.st, pct = s.route.L > 0 ? (s.d / s.route.L) * 100 : 100, left = Math.max(0, s.route.L - s.d);
     // 도착 시각은 항적의 마지막 보고 시각(리플레이 시계 기준)
     const eta = Math.max(0, (s.times[s.times.length - 1] - shipMs) / 3600e3);
-    KK.pos.textContent = `${st.from} → ${st.to} · ${st.sogKn ?? "—"} kn · ${h.la.toFixed(2)}°N ${h.lo.toFixed(2)}°E`;
+    KK.pos.textContent = `${st.from} → ${st.to} · ${st.sogKn ?? "—"} kn`;
     KK.bar.style.width = pct.toFixed(1) + "%";
     KK.rest.textContent = st.arrived || eta <= 0
       ? `항로 100% · ${st.to} 도착`
@@ -902,7 +898,6 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     const id = (e.target as Element).id;
     if (id === "see" && sel) { follow = sel; focusTo(sel.h.n, Math.min(tAlt, 0.2)); updShip(); }
     if (id === "shipX") shipEl.classList.add("mc");
-    if (id === "sub") toast("<b>청약</b>은 DB증권 계좌에서 진행돼요. (데모에서는 청약 화면으로 연결)");
   };
   const spd = $("spd");
   /** 지금 화면이 도는 배속(일시정지면 0) */
@@ -1050,7 +1045,6 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     const dec = -23.44 * Math.cos(((2 * Math.PI) / 365) * (doy + 10));
     ll2v((12 - h) * 15, dec, 1, sunD);
   }
-  const BN = ll2v(...BUSAN);
 
   // ---------- 투어 ----------
   const TOUR_GO: (() => void)[] = [
@@ -1104,7 +1098,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   }
   listen(window, "resize", resize);
   resize();
-  const fpsEl = $("fps"), simT = $("simT"), posEl = $("pos"), phaseEl = $("phase");
+  const fpsEl = $("fps"), simT = $("simT");
   const showFps = Q.has("fps");
   if (showFps) fpsEl.hidden = false;
   const clock = new THREE.Clock();
@@ -1286,10 +1280,6 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       uiT = 0;
       simT.textContent = clockStr();
       updShip();
-      const [lo, la] = v2ll(camN);
-      posEl.innerHTML = `<b>고도 ${Math.round(camAlt * 6371).toLocaleString()} km</b>${Math.abs(la).toFixed(1)}°${la >= 0 ? "N" : "S"} ${Math.abs(lo).toFixed(1)}°${lo >= 0 ? "E" : "W"}`;
-      const el = BN.dot(sunD), ph = el > 0.1 ? "낮" : el < -0.1 ? "밤" : kst().getUTCHours() < 12 ? "새벽" : "해질녘";
-      if (phaseEl.textContent !== ph) phaseEl.textContent = ph;
     }
     // 처음 몇 초가 느리면 해상도를 낮춘다
     if (!perfDone && T > 4) {
@@ -1312,7 +1302,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   function syncClock(r: ReplayStatus) {
     const ms = Date.parse(r.now);
     if (!Number.isFinite(ms)) return;
-    if (ms < lastSrvMs - 60e3) log("리플레이를 처음부터 다시 재생해요");
+    if (ms < lastSrvMs - 60e3) log("항해를 처음부터 다시 보여 줘요");
     // 서버가 다른 녹화본으로 다시 떴으면(처음·끝이 바뀜) 항적을 다시 받는다
     const span = `${r.start}|${r.end}`;
     if (replaySpan && span !== replaySpan) for (const s of STO) refreshTrack(s);
@@ -1329,7 +1319,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     s.st = st;
     if (!first && prev.inEca !== st.inEca) {
       toast(st.inEca
-        ? `<b>${esc(st.name)}</b>가 ECA에 들어왔어요. 스크러버를 멈추고 저유황유로 바꿔요. 오늘 경제성 0× — 배당은 입금 기준이라 변화 없어요.`
+        ? `<b>${esc(st.name)}</b>가 ECA에 들어왔어요. 스크러버는 쉬어요 — 배당은 입금 기준이라 변화 없어요.`
         : `<b>${esc(st.name)}</b>가 ECA를 벗어났어요. 스크러버 다시 가동 → 경제성 ${fmtCov(st.coverage)}`);
       log(`${st.name} ${st.inEca ? "ECA 진입 · 스크러버 정지" : "ECA 이탈 · 스크러버 가동"}`);
     }
@@ -1392,7 +1382,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       // 끊기면 배는 세워 두고, 해와 시계는 마지막 배속으로 화면 혼자 돈다
       if (srv) localRate = srv.rate || localRate;
       srv = null;
-      log(n === "nodata" ? "서버가 리플레이를 읽지 못함 · 다시 연결하는 중" : was === "idle" ? "서버에 연결할 수 없음 · 다시 연결하는 중" : "서버 연결 끊김 · 다시 연결하는 중");
+      log(n === "nodata" ? "선박 위치를 읽지 못함 · 다시 연결하는 중" : was === "idle" ? "서버에 연결할 수 없음 · 다시 연결하는 중" : "서버 연결 끊김 · 다시 연결하는 중");
     }
     renderFleet();
     hlRate();
@@ -1418,7 +1408,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       syncClock(m.replay);
       setNet("on");
       onShips(m.ships);
-      if (first) { log(`항적 리플레이 연결 · 선박 ${m.ships.length}척 추적 중`); loadZones(); }
+      if (first) { log(`선박 ${m.ships.length}척 추적 중`); loadZones(); }
     };
     w.onclose = (e) => {
       if (ws !== w || disposed) return;
@@ -1433,7 +1423,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   renderShip();
   hlRate();
   tick();
-  log("항적 리플레이 서버에 연결하는 중");
+  log("선박 위치를 불러오는 중");
   connect();
   // 구역은 서버 값을 쓰고, 4초 안에 못 받으면 같은 모양의 내장 구역을 먼저 그린다. 서버에 (다시) 붙으면 서버 구역으로 바꾼다
   later(() => buildZones(FALLBACK_ZONES, false), 4000);

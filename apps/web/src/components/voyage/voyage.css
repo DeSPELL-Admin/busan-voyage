@@ -25,7 +25,6 @@
 .vm .ttl::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--teal)}
 .vm #hdr{top:var(--o);left:var(--o);display:flex;align-items:center;gap:14px;padding:8px 10px 8px 16px}
 .vm #hdr h1{font-size:23px;white-space:nowrap}
-.vm #hdr h1 small{font:12px var(--font-noto-sans),sans-serif;color:var(--mute);margin-left:6px}
 .vm nav{display:flex;gap:4px}
 .vm nav button,.vm nav a{text-decoration:none;border:0;background:none;padding:6px 12px;border-radius:999px;color:var(--mute);font-size:14px}
 .vm nav button:hover,.vm nav a:hover{color:var(--ink);background:var(--muted)}
@@ -84,8 +83,6 @@
 .vm #leg{left:var(--o);bottom:var(--o);padding:10px 14px;font-size:13px;display:grid;gap:4px}
 .vm #leg svg{width:24px;height:12px;margin-right:7px;vertical-align:-1px}
 .vm #nav{right:var(--o);bottom:var(--o);padding:8px 10px;display:flex;gap:10px;align-items:center}
-.vm #pos{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap;text-align:right;line-height:1.35}
-.vm #pos b{display:block;font-size:14px;color:var(--ink)}
 .vm .zb{display:flex;gap:6px}
 .vm .zb button{width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:var(--panel);font-size:18px;line-height:1}
 .vm .zb button:hover{background:var(--muted)}
@@ -128,7 +125,7 @@
 }
 @media(max-width:760px){
 .vm{--fr:6px}
-.vm #hdr nav,.vm #clk .wal,.vm #leg,.vm #pos{display:none}
+.vm #hdr nav,.vm #clk .wal,.vm #leg{display:none}
 .vm #hdr{right:var(--o)}
 .vm #hdr h1{font-size:20px}
 .vm #clk{top:calc(var(--o) + 56px);left:var(--o);right:var(--o);justify-content:space-between}
@@ -154,8 +151,7 @@
 /* Tailwind preflight가 svg·canvas를 block으로 만든다. 범례의 작은 그림은 글자 옆에 둔다. */
 .vm #leg svg{display:inline-block}
 .vm .gauge text{font-family:var(--font-jua),sans-serif}
-/* 1280px 노트북에서 머리글 메뉴가 시계 패널 밑에 깔리지 않게 속도 단추 글자를 숨긴다(aria-label은 남음).
-   시계 아래 줄의 「부산은 낮」도 숨긴다: 출처 줄(예시 항적 · 실제 AIS 아님)이 길어진 만큼(DES-909) */
-@media(max-width:1380px){.vm .seg .u{display:none}.vm #clk .ph{display:none}}
+/* 1280px 노트북에서 머리글 메뉴가 시계 패널 밑에 깔리지 않게 속도 단추 글자를 숨긴다(aria-label은 남음) */
+@media(max-width:1380px){.vm .seg .u{display:none}}
 /* 엔진이 그리는 게이지 SVG의 잉크색 선은 글자색 토큰을 따른다(다크에서 바늘이 묻히지 않게). engine.ts는 그대로 */
 .vm .gauge svg [stroke="#2E3A59"]{stroke:var(--foreground)}

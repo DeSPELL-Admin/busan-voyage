@@ -49,11 +49,11 @@ export function DividendsView() {
 
   return (
     <>
-      <PageTitle title="배당 내역" lead="리스료가 들어온 회차마다 내 배당이 생겨요. 「배당 받기」를 누르면 지갑으로 USDC가 들어와요." />
+      <PageTitle title="배당 내역" />
 
       {!connected ? (
         <NoticeBar tone="info" variant="inline">
-          지갑을 연결하면 내 배당이 보여요. 아래는 회차별 입금 기록이에요.
+          지갑을 연결하면 내 배당이 보여요.
         </NoticeBar>
       ) : !holder && snap ? (
         <NoticeBar tone="info" variant="inline">
@@ -81,7 +81,7 @@ export function DividendsView() {
       <RoundHistoryTable
         title="회차별 배당"
         labelledBy="tl-h"
-        summary={loading ? "체인에서 읽는 중…" : rounds.length ? `${rounds.length}회차` : undefined}
+        summary={loading ? "체인에서 읽는 중…" : undefined}
         rows={[...rounds].reverse()}
         rowKey={(r) => r.index}
         rowTestId={(r) => `round-${r.index}`}

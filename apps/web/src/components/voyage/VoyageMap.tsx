@@ -45,9 +45,7 @@ export function VoyageMap() {
       <div id="frame" />
 
       <header id="hdr" className="fp">
-        <h1>
-          Busan Voyage<small>스크러버 리스 모니터</small>
-        </h1>
+        <h1>Busan Voyage</h1>
         <nav aria-label="화면">
           <Link className="on" href="/" aria-current="page">항해 지도</Link>
           <Link href="/subscribe">청약</Link>
@@ -59,9 +57,7 @@ export function VoyageMap() {
       <div id="clk" className="fp">
         <div className="t">
           <span id="simT">—</span>
-          <small>
-            예시 항적 · 실제 AIS 아님 · KST<span className="ph"> · 부산은 <span id="phase">낮</span></span>
-          </small>
+          <small>예시 항적 · 실제 AIS 아님</small>
         </div>
         <div className="seg" id="spd" role="group" aria-label="재생 속도">
           <button data-r="0" aria-label="일시정지">❚❚</button>
@@ -79,14 +75,14 @@ export function VoyageMap() {
           <input type="checkbox" id="ghosts" defaultChecked /> 주변 선박 표시
         </label>
         <button className="btn pri" id="tourBtn">▶ 항해 투어 보기</button>
-        <div className="note">항적은 지도 항로를 이어 만든 예시예요(실제 AIS 기록 아님). 보유·배당도 데모용 샘플이에요.</div>
+        <div className="note">보유·배당은 데모용 샘플이에요.</div>
       </aside>
 
       <aside id="ship" className="fp" />
 
       <div id="tick" className="fp">
         <b>항해 일지</b>
-        <span id="tickTxt">항적 리플레이를 시작했어요.</span>
+        <span id="tickTxt">선박 위치를 불러오는 중</span>
       </div>
 
       <div id="leg" className="fp">
@@ -126,7 +122,6 @@ export function VoyageMap() {
       </div>
 
       <div id="nav" className="fp">
-        <div id="pos">—</div>
         <div className="zb">
           <button id="zin" aria-label="확대">+</button>
           <button id="zout" aria-label="축소">−</button>

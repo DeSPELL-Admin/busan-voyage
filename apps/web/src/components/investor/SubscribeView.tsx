@@ -4,10 +4,10 @@
 // 배치는 Centrifuge 상품 화면(제목 아래 숫자 한 줄 · 왼쪽 조건과 설명 · 오른쪽 붙어 있는 투자 칸)을 따른다.
 import { useWallet } from "@solana/wallet-adapter-react";
 import { CircleCheck, Coins, Ship, ShieldCheck } from "lucide-react";
-import Link from "next/link";
 import { useId, useState } from "react";
 import { ActionPanel, ActionPreview } from "@/components/bv/ActionPanel";
 import { AmountInput } from "@/components/bv/AmountInput";
+import { InfoTip } from "@/components/bv/InfoTip";
 import { KeyValueList } from "@/components/bv/KeyValueList";
 import { LearnCards } from "@/components/bv/LearnCards";
 import { PageTitle } from "@/components/bv/PageTitle";
@@ -120,13 +120,12 @@ export function SubscribeView() {
     <>
       <div className="grid gap-6">
         <PageTitle
-          eyebrow={<>청약 · {ship.kind}</>}
           title={<>{ship.name} 스크러버 리스</>}
           badge={<Pill tone={asset.subscriptionOpen ? "success" : "muted"}>{asset.subscriptionOpen ? "모집 중" : "모집 마감"}</Pill>}
           lead={<>{ship.name}에 단 스크러버의 리스료를 나눠 받는 토큰(SBL)을 사요.</>}
         />
         <StatGrid variant="inline">
-          <StatCard label="토큰 가격" value={<>{formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</>} tip="SBL 1개 값이에요. 데모는 1 USDC를 원화로 바꿔 받아요." />
+          <StatCard label="토큰 가격" value={<>{formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</>} tip="SBL 1개 값이에요." />
           <StatCard label="다음 배당일" value={nextRound ? fmtDate(nextRound.dueAt) : "—"} tip="리스료가 들어올 때마다(월 1회) 배당이 생겨요." />
           <StatCard label="모집" value={<>{soldPct.toLocaleString("ko-KR")}%</>} tip={`${formatAmount(asset.tokensSold, 0)} / ${formatAmount(asset.maxSupply, 0)} SBL`} />
           <StatCard label="지연 때 보관" value={<>{keep}%</>} tip={`리스료가 마감 뒤 ${asset.lateAfterDays}일을 넘겨 들어오면 그 회차 배당의 ${keep}%를 Reserve에 보관해요.`} />
@@ -147,8 +146,6 @@ export function SubscribeView() {
                   { label: "선박", value: <>{ship.kind} · {ship.imo}</> },
                   { label: "항로", value: ship.route },
                   { label: "배당 주기", value: "리스료가 들어올 때마다(월 1회)" },
-                  { label: "다음 배당일", value: nextRound ? fmtDate(nextRound.dueAt) : "정해지면 알려 드려요" },
-                  { label: "토큰 가격", value: <>1 SBL = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</> },
                   {
                     label: "입금 보호 규칙",
                     value: <>{asset.lateAfterDays}일 넘게 늦으면 {keep}% 보관</>,
@@ -183,9 +180,9 @@ export function SubscribeView() {
           <LearnCards
             title="처음이세요?"
             cards={[
-              { icon: Ship, title: "스크러버가 뭐예요?", body: "배에 다는 배기가스 세탁기와 리스 구조", onOpen: () => openTutorial(0) },
-              { icon: Coins, title: "배당은 어떻게 받나요?", body: "리스료가 지분만큼 나뉘는 흐름", onOpen: () => openTutorial(1) },
-              { icon: ShieldCheck, title: "늦게 들어오면요?", body: "경보와 입금 보호 규칙의 차이", onOpen: () => openTutorial(2) },
+              { icon: Ship, title: "스크러버가 뭐예요?", onOpen: () => openTutorial(0) },
+              { icon: Coins, title: "배당은 어떻게 받나요?", onOpen: () => openTutorial(1) },
+              { icon: ShieldCheck, title: "늦게 들어오면요?", onOpen: () => openTutorial(2) },
             ]}
           />
         </div>
@@ -231,11 +228,7 @@ export function SubscribeView() {
                 { label: "원화로", value: <>≈ {won.format(orderKrw)}원</>, tone: "muted" },
               ]}
             />
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              SBL 1개 = {formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC. 데모는 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 {NET_USDC}로 결제해요.
-            </p>
-          )}
+          ) : null}
 
           <div id={limitId} className="grid gap-1.5">
             <div className="flex justify-between gap-2 text-sm">
@@ -293,7 +286,9 @@ export function SubscribeView() {
                 {reason}
               </p>
             ) : null}
-            <p className="text-center text-xs text-muted-foreground">DB증권 계좌에서 결제돼요. 데모에서는 {NET_USDC}가 지갑에서 빠져나가요.</p>
+            <p className="text-center text-xs text-balance text-muted-foreground">
+              데모: 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 지갑의 {NET_USDC}로 결제해요.
+            </p>
           </div>
           {received !== null ? (
             <div className="flex items-start gap-2 rounded-xl bg-success-soft p-3 text-sm" role="status">
@@ -306,17 +301,6 @@ export function SubscribeView() {
           ) : null}
           <ActionResult k="subscribe" okText="체인에 기록됐어요" />
           {loadError ? <p className="text-sm text-destructive">상품 정보를 읽지 못했어요: {loadError}</p> : null}
-          <p className="border-t pt-3 text-xs text-muted-foreground">
-            청약 뒤 배당은{" "}
-            <Link className="text-teal underline-offset-4 hover:underline" href="/dividends">
-              배당 화면
-            </Link>
-            에서, 보관된 몫은{" "}
-            <Link className="text-teal underline-offset-4 hover:underline" href="/reserve">
-              Reserve 화면
-            </Link>
-            에서 봐요.
-          </p>
         </ActionPanel>
       </div>
     </>
@@ -332,27 +316,37 @@ function ShipNow({ mapId }: { mapId: string }) {
         <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-muted-foreground/40" />
         <p>
           <b className="font-semibold">지금 선박 상태</b> ·{" "}
-          {shipsDown ? "선박 서버에 연결하지 못했어요. 지도에서 데모 항해를 볼 수 있어요." : ships ? "이 배의 항해 정보가 아직 없어요." : "읽는 중…"}
+          {shipsDown ? "선박 서버에 연결하지 못했어요." : ships ? "이 배의 항해 정보가 아직 없어요." : "읽는 중…"}
         </p>
       </div>
     );
   }
-  const tone = s.inEca || s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
+  // ECA 안은 설계대로 스크러버를 쉬는 때라 경보 색 대신 회색 「쉬는 중」(지도 배지와 같게, DES-920)
+  const tone = s.inEca ? "muted" : s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
   const where = s.arrived ? "도착했어요" : s.inEca ? `배출규제해역(${s.zoneName ?? "ECA"})을 지나는 중` : "정상 항해 중";
   return (
-    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" role="status" data-testid="ship-now">
+    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" data-testid="ship-now">
       <span
         aria-hidden="true"
-        className={cn("mt-1.5 size-2 shrink-0 rounded-full", tone === "warning" ? "bg-warning" : tone === "danger" ? "bg-destructive" : "bg-success")}
+        className={cn(
+          "mt-1.5 size-2 shrink-0 rounded-full",
+          tone === "muted" ? "bg-muted-foreground/40" : tone === "warning" ? "bg-warning" : tone === "danger" ? "bg-destructive" : "bg-success",
+        )}
       />
+      {/* 바뀌는 글만 알린다(ⓘ 단추는 알림 영역 밖) */}
       <div className="grid gap-0.5">
-        <p>
+        <p role="status">
           <b className="font-semibold">지금 선박 상태</b> · {where}
           {s.sogKn !== null && !s.arrived ? ` · ${s.sogKn.toFixed(1)}노트` : ""}
         </p>
-        <p className="text-muted-foreground">
-          경제성 게이지 <span className="tabular font-medium text-foreground">{s.coverage.toFixed(1)}×</span>{" "}
-          {s.inEca ? "— 해역 안에서는 스크러버를 못 켜요. 배당은 입금 기준이라 그대로예요." : "— 알림용이라 배당과는 따로예요."}
+        <p className="flex flex-wrap items-center gap-x-1 text-muted-foreground">
+          <span role="status">
+            경제성 게이지 <span className="tabular font-medium text-foreground">{s.inEca ? "쉬는 중" : `${s.coverage.toFixed(1)}×`}</span>
+          </span>
+          <InfoTip label="경제성 게이지 설명">
+            스크러버로 아낀 연료비가 그날 리스료의 몇 배인지 보여 주는 경보예요. 배출규제해역 안에서는 스크러버를 켤 수 없어 쉬어요(0×). 배당은 게이지가 아니라 실제
+            리스료 입금으로 정해져요.
+          </InfoTip>
         </p>
       </div>
     </div>

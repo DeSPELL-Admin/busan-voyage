@@ -4,13 +4,13 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
 
-export function AppHeader({ sub, href, nav, right }: { sub: string; href?: string; nav?: ReactNode; right: ReactNode }) {
+export function AppHeader({ sub, href, nav, right }: { sub?: string; href?: string; nav?: ReactNode; right: ReactNode }) {
   const brand = (
     <>
       <BrandMark className="size-8 shrink-0" />
       <span className="grid leading-tight">
         <b className="font-heading text-lg font-normal">Busan Voyage</b>
-        <small className="text-[11px] text-muted-foreground max-sm:hidden">{sub}</small>
+        {sub ? <small className="text-[11px] text-muted-foreground max-sm:hidden">{sub}</small> : null}
       </span>
     </>
   );
