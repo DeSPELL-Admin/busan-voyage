@@ -141,6 +141,8 @@ test("지갑 없음 → 지도에서 연결 → 청약 3,000 → 지도 영도 �
   await page.getByRole("button", { name: new RegExp(TEST_WALLET_NAME) }).click();
   await expect(hold).toContainText("보유 없음", { timeout: 30_000 });
   await expect(hold).toContainText("청약하면 다음 회차부터 배당이 생겨요.");
+  // 연결하면 「지갑 연결」 단추가 사라진다. 고르기 창이 초점을 돌려준 그 단추 대신 보유 칸으로 초점이 남는다(body로 떨어지지 않는다)
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe("ship-hold");
 
   // ── 청약 3,000개(패널의 「청약하기」로 청약 화면에 간다) ─────────────
   await page.locator("#ship #sub").click();
@@ -161,10 +163,11 @@ test("지갑 없음 → 지도에서 연결 → 청약 3,000 → 지도 영도 �
   await pickShip(page, "B");
   await expect(hold.locator(".big")).toHaveText("3,000 토큰", { timeout: 30_000 });
   await expect(hold).toContainText("내 보유 · SBL-B");
-  // 다음 배당일은 시험 리스의 2회차 마감(0회차를 150일 전으로 둔 리스라 지난 날짜다)
-  await expect(hold).toContainText(/다음 배당 \d{4}년 \d{1,2}월 \d{1,2}일/);
+  // 다음 배당은 시험 리스의 2회차. 0회차를 150일 전으로 둔 리스라 마감이 이미 지나 「입금 대기」로 보인다
+  await expect(hold).toContainText(/배당 입금 대기 · \d{4}년 \d{1,2}월 \d{1,2}일 마감/);
   await expect(hold).toContainText("예상 9,000 USDC (≈ ₩12,600,000)");
-  await expect(page.locator("#ship #sub")).toHaveText("추가 청약");
+  // 1회차를 기록하면 리스가 청약을 닫는다. 청약 화면이 결제를 막으니 지도에서도 「추가 청약」을 보이지 않는다
+  await expect(page.locator("#ship #sub")).toHaveCount(0);
   await expect(page.locator('#fleetList .sc[data-id="B"] [data-testid="fleet-hold"]')).toHaveText("내 보유 3,000");
   await expect(page.locator('#fleetList .sc[data-id="A"] [data-testid="fleet-hold"]')).toHaveCount(0);
   await expect(page.locator("#ship")).not.toContainText(SAMPLE_DIGITS);

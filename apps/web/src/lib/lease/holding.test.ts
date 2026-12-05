@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEMO_ASSET } from "./catalog.ts";
-import { fleetMark, fleetNote, mapHoldings, shipHolding, shareOf } from "./holding.ts";
+import { fleetMark, fleetNote, mapHoldings as mapHoldingsAt, shipHolding, shareOf } from "./holding.ts";
 import type { AssetInfo, LeaseSnapshot, RoundInfo } from "./types.ts";
 
 const USDC = 1_000_000n;
@@ -10,6 +10,9 @@ const B = { mapId: "B", code: "SBL-B" };
 const SAMPLE_A = { hold: 1200, est: 38400 };
 const SAMPLE_B = { hold: 800, est: 25600 };
 const SAMPLE_DIGITS = /1,200|800|38,400|25,600/;
+/** 시험의 지금 시각. 2회차 마감(12/31) 전 */
+const NOW = new Date("2026-12-06T00:00:00Z");
+const mapHoldings = (input: Omit<Parameters<typeof mapHoldingsAt>[0], "now">, now = NOW) => mapHoldingsAt({ ...input, now });
 
 function round(index: number, status: RoundInfo["status"], deposited: bigint, due: string): RoundInfo {
   return { index, dueAt: new Date(due), paidAt: null, status, deposited, myPayout: 0n, myReserved: 0n, claimed: false };
@@ -31,8 +34,9 @@ test("체인 + 지갑 + 보유: 리스 배에 실제 개수·다음 배당일·�
   assert.deepEqual(h, {
     mode: "chain",
     leaseMapId: "B",
+    subscriptionOpen: true,
     wallet: "ready",
-    held: { tokens: 3_000n, nextDue: new Date("2026-12-31T00:00:00Z"), estUsdc: 9_000n * USDC, usdcDecimals: 6 },
+    held: { tokens: 3_000n, nextDue: new Date("2026-12-31T00:00:00Z"), nextDuePassed: false, estUsdc: 9_000n * USDC, usdcDecimals: 6 },
   });
   const p = shipHolding(h, B, SAMPLE_B);
   assert.equal(p.mine?.big, "3,000 토큰");
@@ -133,6 +137,35 @@ test("예상 배당: 입금된 회차가 없으면 숫자 대신 안내, 남은 
   assert.equal(missed.mode === "chain" && missed.held?.estUsdc, 6_000n * USDC);
   const ended = mapHoldings({ kind: "chain", connected: true, snap: snap(3_000n, {}, [round(1, "normal", 30_000n * USDC, "2026-11-01T00:00:00Z")]), loadError: null });
   assert.deepEqual(shipHolding(ended, B, null).mine?.lines, ["남은 배당 회차가 없어요"]);
+  // 예상 줄이 없으면 예상을 설명하지 않는다
+  assert.equal(shipHolding(ended, B, null).mine?.note, "배당은 선사의 실제 리스료 입금 기준이에요.");
+});
+
+test("다음 회차 마감이 지났는데 기록 전이면 앞으로 올 배당처럼 보이지 않는다", () => {
+  const h = mapHoldings({ kind: "chain", connected: true, snap: snap(3_000n), loadError: null }, new Date("2027-01-05T00:00:00Z"));
+  assert.deepEqual(shipHolding(h, B, null).mine?.lines, ["배당 입금 대기 · 2026년 12월 31일 마감", "예상 9,000 USDC (≈ ₩12,600,000)"]);
+});
+
+test("청약이 마감된 리스: 청약 단추를 감추고, 보유가 없으면 마감 안내", () => {
+  const held = mapHoldings({ kind: "chain", connected: true, snap: snap(3_000n, { subscriptionOpen: false }), loadError: null });
+  assert.equal(shipHolding(held, B, null).subscribe, null);
+  assert.equal(shipHolding(held, B, null).mine?.big, "3,000 토큰");
+  const none = mapHoldings({ kind: "chain", connected: true, snap: snap(0n, { subscriptionOpen: false }), loadError: null });
+  assert.deepEqual(shipHolding(none, B, null).mine?.lines, ["청약이 마감된 리스예요."]);
+  assert.equal(shipHolding(none, B, null).subscribe, null);
+  const noWallet = mapHoldings({ kind: "chain", connected: false, snap: snap(null, { subscriptionOpen: false }), loadError: null });
+  assert.equal(shipHolding(noWallet, B, null).subscribe, null);
+});
+
+test("예상 배당의 원화는 그 USDC의 소수 자릿수로 바꾼다", () => {
+  // 소수 2자리 USDC: 30,000.00 USDC 입금 × 30% = 9,000.00 USDC ≈ ₩12,600,000
+  const h = mapHoldings({
+    kind: "chain",
+    connected: true,
+    snap: snap(3_000n, { usdcDecimals: 2 }, [round(1, "normal", 3_000_000n, "2026-11-01T00:00:00Z"), round(2, "open", 0n, "2026-12-31T00:00:00Z")]),
+    loadError: null,
+  });
+  assert.deepEqual(shipHolding(h, B, null).mine?.lines[1], "예상 9,000 USDC (≈ ₩12,600,000)");
 });
 
 test("shareOf: 팔린 개수가 0이면 0, 내림", () => {

@@ -15,6 +15,7 @@
 .vm .fp b{font-family:inherit}
 .vm button{font:inherit;color:inherit;cursor:pointer}
 .vm button:focus-visible,.vm input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.vm .mine:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 .vm .btn{min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:14px;font-weight:500;transition:background .15s,transform .08s}
 .vm .btn:hover{background:var(--muted)}
 .vm .btn:active{transform:translateY(1px)}

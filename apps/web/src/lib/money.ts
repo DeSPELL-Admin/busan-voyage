@@ -39,9 +39,9 @@ export function krwToUsdcUnits(krw: number, rate = DEMO_KRW_PER_USDC): bigint {
   return (BigInt(Math.floor(krw)) * pow10(USDC_DECIMALS)) / BigInt(rate);
 }
 
-/** USDC 최소 단위를 원화 정수로(데모 환율, 내림). */
-export function usdcUnitsToKrw(units: bigint, rate = DEMO_KRW_PER_USDC): number {
-  return Number((units * BigInt(rate)) / pow10(USDC_DECIMALS));
+/** USDC 최소 단위를 원화 정수로(데모 환율, 내림). decimals는 그 USDC 민트의 소수 자릿수 */
+export function usdcUnitsToKrw(units: bigint, rate = DEMO_KRW_PER_USDC, decimals = USDC_DECIMALS): number {
+  return Number((units * BigInt(rate)) / pow10(decimals));
 }
 
 /** a/b를 0~100 정수 퍼센트로(넘치면 100). b가 0이면 0. */
