@@ -31,7 +31,7 @@ pnpm -C apps/web e2e
 
 ```bash
 # 1) 프로그램 빌드(레포 루트): anchor build → target/deploy/lease_monitor.so
-# 2) validator. 다른 워커와 겹치지 않게 8000·8899·9000을 피한다
+# 2) validator. 기본 validator와 겹치지 않게 8000·8899·9000을 피한다
 solana-test-validator --reset --ledger <임시 폴더> \
   --rpc-port 8989 --gossip-port 8020 --faucet-port 9020 --dynamic-port-range 8100-8200 \
   --bpf-program mq4CWMh5nD5MfBPtBN6HhDczE6FqxRfrR8hqG9sGM5d target/deploy/lease_monitor.so
