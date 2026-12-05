@@ -782,7 +782,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   const NET_TXT = {
     idle: "서버에 연결하는 중…",
     off: "서버에 연결할 수 없어요. 다시 연결하는 중이에요.",
-    nodata: "서버가 AIS 리플레이를 읽지 못했어요. 다시 연결하는 중이에요.",
+    nodata: "서버가 항적 리플레이를 읽지 못했어요. 다시 연결하는 중이에요.",
   };
   function renderFleet() {
     const note = net === "on" && STO.length ? "" : `<div class="net ${net === "idle" || net === "on" ? "" : "bad"}" role="status">${net === "on" ? NET_TXT.idle : NET_TXT[net]}</div>`;
@@ -1417,7 +1417,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       syncClock(m.replay);
       setNet("on");
       onShips(m.ships);
-      if (first) { log(`AIS 리플레이 연결 · 선박 ${m.ships.length}척 추적 중`); loadZones(); }
+      if (first) { log(`항적 리플레이 연결 · 선박 ${m.ships.length}척 추적 중`); loadZones(); }
     };
     w.onclose = (e) => {
       if (ws !== w || disposed) return;
@@ -1432,7 +1432,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   renderShip();
   hlRate();
   tick();
-  log("AIS 리플레이 서버에 연결하는 중");
+  log("항적 리플레이 서버에 연결하는 중");
   connect();
   // 구역은 서버 값을 쓰고, 4초 안에 못 받으면 같은 모양의 내장 구역을 먼저 그린다. 서버에 (다시) 붙으면 서버 구역으로 바꾼다
   later(() => buildZones(FALLBACK_ZONES, false), 4000);

@@ -3,7 +3,7 @@
 > **English summary**
 > - Busan Voyage lets investors buy tokenized scrubber-lease bonds of Busan-based ships on Solana and watch where those ships earn money on a live-style map.
 > - On-chain (Anchor, devnet): subscription with USDC, lease-payment deposits judged on-time / late / missed, a 70/30 payout with an automatic Reserve for late payments, and Reserve release after consecutive on-time payments.
-> - Off-chain: a Fastify server replays real public AIS tracks and judges ECA (emission control area) entry; the economics gauge is an alert only and never changes a payout.
+> - Off-chain: a Fastify server replays AIS-format ship tracks and judges ECA (emission control area) entry (the shipped tracks are interpolated examples, not real AIS; the map says so); the economics gauge is an alert only and never changes a payout.
 > - We do not sell securities or hold money. DB Securities (licensed) sells; we are the white-label investor screen and payout-rule tool.
 > - Everything runs on a local validator or devnet. See "가정 vs 실제" for what is assumed (which MMSI is the leased ship, KRW and custody integrations).
 
@@ -67,7 +67,7 @@
 
 | 실제로 만드는 것 | 가정 |
 |---|---|
-| 공개 AIS 녹화 데이터로 움직이는 실제 항적(리플레이) | 어떤 실제 배(MMSI)가 리스 선박인지. 샘플 파일의 이름·MMSI는 가짜다 |
+| AIS 형식 리플레이로 움직이는 항적, ECA 판정 | 항적 자체. 레포의 항적은 지도 항로를 보간한 예시이고(화면에 「예시 항적 · 실제 AIS 아님」), 이름·MMSI도 가짜다. 실제 녹화는 aisstream 키 발급이 막혀 없다(DES-909) |
 | devnet 프로그램 + USDC로 청약·배당·유보 | 원화, 예탁원 인프라, DB증권 판매 연동 |
 | 경제성 계산 로직 | 연료 소모량, 가격차(고정 $120/t), 리스료 수치 |
 | ECA 판정 | ECA 폴리곤은 단순화한 사각형이다 |
@@ -229,7 +229,7 @@ caddy가 `/api/*`는 server로, 나머지는 web으로 보낸다. `SITE_ADDRESS`
 ## 예상 질문
 
 - **DB증권이랑 겹치지 않나?** 판매와 돈 보관은 DB증권이 한다. 우리는 투자자 화면과 배당 규칙 툴(화이트라벨)이다.
-- **진짜 배 데이터인가?** 공개 AIS의 실제 항적이다. 어떤 배가 리스 선박인지만 가정이다. (레포의 샘플 2척은 가짜 MMSI의 항로 보간본이다.)
+- **진짜 배 데이터인가?** 아니다. 지금 항적은 지도 항로를 보간한 예시이고 화면에도 「예시 항적 · 실제 AIS 아님」이라고 쓴다. 서버는 AIS 녹화본(`REPLAY_FILE`)도 재생할 수 있지만, aisstream 새 키 발급이 막혔고 해양수산부 공공데이터에는 부산 출발 항적이 없어 실제 녹화본이 없다(DES-909).
 - **게이지가 떨어지면 배당도 깎이나?** 아니요. 배당은 실제 입금 기준이고, 게이지는 알림이다.
 - **왜 블록체인인가?** 유보·해제 규칙을 임의로 바꿀 수 없고, 기록이 공개되며, 소액 배당을 자주 나눠도 된다. 솔라나 해외 STO 트랙과 맞는다.
 - **법적으로 가능한가?** 국내는 2027년 2월 STO 법 시행 이후 증권사를 통해서 가능하다. 지금 데모는 devnet 시뮬레이션이다.

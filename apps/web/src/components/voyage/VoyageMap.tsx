@@ -86,7 +86,7 @@ export function VoyageMap() {
 
       <div id="tick" className="fp">
         <b>항해 일지</b>
-        <span id="tickTxt">AIS 리플레이를 시작했어요.</span>
+        <span id="tickTxt">항적 리플레이를 시작했어요.</span>
       </div>
 
       <div id="leg" className="fp">
