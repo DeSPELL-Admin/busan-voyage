@@ -60,7 +60,7 @@ export function VoyageMap() {
         <div className="t">
           <span id="simT">—</span>
           <small>
-            AIS 리플레이 · KST · 부산은 <span id="phase">낮</span>
+            예시 항적 · 실제 AIS 아님 · KST · 부산은 <span id="phase">낮</span>
           </small>
         </div>
         <div className="seg" id="spd" role="group" aria-label="재생 속도">
@@ -79,7 +79,7 @@ export function VoyageMap() {
           <input type="checkbox" id="ghosts" defaultChecked /> 주변 선박 표시
         </label>
         <button className="btn pri" id="tourBtn">▶ 항해 투어 보기</button>
-        <div className="note">항적은 AIS 리플레이(샘플 녹화)예요. 보유·배당은 데모용 샘플이에요.</div>
+        <div className="note">항적은 지도 항로를 이어 만든 예시예요(실제 AIS 기록 아님). 보유·배당도 데모용 샘플이에요.</div>
       </aside>
 
       <aside id="ship" className="fp" />
