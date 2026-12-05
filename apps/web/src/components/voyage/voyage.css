@@ -1,7 +1,7 @@
 /* 메인 지도(작은 지구). 시안 docs/prototype/busan-voyage-planet.html의 CSS를 .vm 아래로 가뒀다.
  * DES-899: 떠 있는 패널만 앱 토큰(globals.css)으로 다시 입혔다. 1px 선·부드러운 그림자, 다크 테마는 토큰이 따라 바뀐다.
  * 3D 장면(캔버스)과 지구 위 글자표(.lb)의 색은 장면 색이라 테마와 상관없이 그대로 둔다(--scene-ink). */
-.vm{--bez:var(--background);--panel:var(--card);--ink:var(--foreground);--mute:var(--muted-foreground);--line:var(--border);--scene-ink:#2E3A59;--gold:#FFC93C;--coral:#FF6B5B;--red:#F0544F;--amber:#FF9F1C;--green:#22B07D;--sky:var(--ring);--fr:10px;--o:calc(var(--fr) + 12px)}
+.vm{--bez:var(--background);--panel:var(--card);--ink:var(--foreground);--mute:var(--muted-foreground);--line:var(--border);--scene-ink:#2E3A59;--gold:#FFC93C;--coral:#FF6B5B;--red:#F0544F;--amber:#FF9F1C;--green:#22B07D;--eca-gray:#6A7290;--sky:var(--ring);--fr:10px;--o:calc(var(--fr) + 12px)}
 .vm *{box-sizing:border-box;min-width:0}
 .vm{position:fixed;inset:0;overflow:hidden;color:var(--ink);font:15px/1.5 var(--font-noto-sans),system-ui,sans-serif;
   background:radial-gradient(ellipse 80% 70% at 50% 45%,#5458A8 0%,#33367A 50%,#1F2152 100%)}
@@ -68,8 +68,8 @@
 .vm .gauge .l{font-size:13px;color:var(--mute)}
 .vm .st{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:500;margin:6px 0 10px}
 .vm .st.run{background:var(--success-soft);color:var(--success)}
-/* ECA 안 상태 줄: 설계대로 쉬는 때라 경보색 대신 지도 배지(ECA_GRAY)와 같은 회색(DES-922). 반투명 바탕·글자색 섞기라 밝은·다크 테마 모두 맞는다 */
-.vm .st.off{background:color-mix(in srgb,#6A7290 14%,transparent);color:color-mix(in oklab,var(--mute) 70%,var(--ink))}
+/* ECA 안 상태 줄: 설계대로 쉬는 때라 경보색 대신 지도 배지와 같은 회색(--eca-gray = data.ts ECA_GRAY, DES-922). 반투명 바탕·글자색 섞기라 밝은·다크 테마 모두 맞는다 */
+.vm .st.off{background:color-mix(in srgb,var(--eca-gray) 14%,transparent);color:color-mix(in oklab,var(--mute) 70%,var(--ink))}
 .vm dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 10px;font-size:13px}
 .vm dt{color:var(--mute)}
 .vm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}

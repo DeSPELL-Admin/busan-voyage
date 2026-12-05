@@ -34,7 +34,8 @@ export const BAND_HEX: Record<CoverageBand, string> = {
 };
 export const fmtCov = (v: number) => v.toFixed(1) + "×";
 
-/** ECA 안 배의 배지 회색. 지도 팔레트의 회색(게이지 눈금 숫자와 같은 색)이라 경제성 띠 색(초록·주황·빨강)과 헷갈리지 않는다 */
+/** ECA 안 배의 배지 회색. 지도 팔레트의 회색(게이지 눈금 숫자와 같은 색)이라 경제성 띠 색(초록·주황·빨강)과 헷갈리지 않는다.
+ * 패널 상태 줄도 같은 회색을 voyage.css `--eca-gray`로 쓰니 바꿀 때 함께 바꾼다 */
 export const ECA_GRAY = "#6A7290";
 
 export interface CovBadge {

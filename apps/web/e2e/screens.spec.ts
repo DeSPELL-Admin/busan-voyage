@@ -103,7 +103,7 @@ test("데모: 경제성 알림(ECA 진입)은 「변화 없어요」 모달로 �
   await expect(modal).toBeVisible();
   await expect(modal).toHaveAttribute("data-alert-kind", "eca");
   await expect(modal).toContainText("변화 없어요");
-  // 게이지는 0.0× 대신 지도 배지와 같은 「ECA 안 · 쉬는 중」(DES-922)
+  // 게이지는 지도 배지와 같은 말 「ECA 안 · 쉬는 중」(DES-922, 전에는 「쉬는 중」만)
   await expect(page.getByTestId("ship-now-gauge")).toHaveText("ECA 안 · 쉬는 중");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-09-alert-eca.png`, fullPage: true });
   expect(errors).toEqual([]);
