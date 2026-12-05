@@ -129,6 +129,8 @@
 .vm #hdr{right:var(--o)}
 .vm #hdr h1{font-size:20px}
 .vm #clk{top:calc(var(--o) + 56px);left:var(--o);right:var(--o);justify-content:space-between}
+/* 좁은 화면: 출처 줄(예시 항적 · 실제 AIS 아님)이 배속 단추 뒤로 잘리지 않게 낱말 단위로 줄을 바꾼다(DES-909) */
+.vm #clk .t small{white-space:normal;word-break:keep-all}
 .vm .seg .u{display:none}
 .vm #fleet{top:auto;bottom:var(--o);left:var(--o);width:auto;right:var(--o);padding:8px}
 .vm #fleet .ttl,.vm #fleet .tg,.vm #fleet .note,.vm #tourBtn{display:none}
@@ -136,7 +138,7 @@
 .vm #fleet .sc{margin:0;padding:6px 8px}
 .vm #fleet .net{margin:0;flex:1;padding:8px 10px}
 .vm #fleet .sc .pt,.vm #fleet .sc .r:last-child,.vm #fleet .sc .rt{display:none}
-.vm #nav{bottom:auto;top:calc(var(--o) + 122px);padding:6px}
+.vm #nav{bottom:auto;top:calc(var(--o) + 142px);padding:6px}
 .vm .zb{flex-direction:column}
 .vm #ship{top:auto;bottom:calc(var(--o) + 80px);left:var(--o);right:var(--o);width:auto;max-height:40vh;padding:10px 12px}
 .vm #ship.mc{display:none}
@@ -149,5 +151,6 @@
 /* Tailwind preflight가 svg·canvas를 block으로 만든다. 범례의 작은 그림은 글자 옆에 둔다. */
 .vm #leg svg{display:inline-block}
 .vm .gauge text{font-family:var(--font-jua),sans-serif}
-/* 1280px 노트북에서 머리글 메뉴가 시계 패널 밑에 깔리지 않게 속도 단추 글자를 숨긴다(aria-label은 남음) */
-@media(max-width:1380px){.vm .seg .u{display:none}}
+/* 1280px 노트북에서 머리글 메뉴가 시계 패널 밑에 깔리지 않게 속도 단추 글자를 숨긴다(aria-label은 남음).
+   시계 아래 줄의 「부산은 낮」도 숨긴다: 출처 줄(예시 항적 · 실제 AIS 아님)이 길어진 만큼(DES-909) */
+@media(max-width:1380px){.vm .seg .u{display:none}.vm #clk .ph{display:none}}
