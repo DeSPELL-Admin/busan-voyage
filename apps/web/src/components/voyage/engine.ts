@@ -10,8 +10,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { ReplayControlRequest, ReplayStatus, ShipState, ShipTrackResponse, WsServerMessage, ZonesResponse } from "@busan-voyage/shared";
 import {
-  BAND_HEX, BUSAN, DESERTS, FALLBACK_ZONES, GHOST_ROUTES, MOUNTAINS, PORTS, SHIP_SAMPLES, TOUR_TEXT, WHALES,
-  fmtCov, zonesFromGeoJson, type LonLat, type ShipSample, type Zone,
+  BUSAN, DESERTS, FALLBACK_ZONES, GHOST_ROUTES, MOUNTAINS, PORTS, SHIP_SAMPLES, TOUR_TEXT, WHALES,
+  covBadge, fmtCov, zonesFromGeoJson, type LonLat, type ShipSample, type Zone,
 } from "./data";
 import { REPLAY_CONTROLS, apiUrl, getJson, wsUrl } from "./api";
 
@@ -787,8 +787,8 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   function renderFleet() {
     const note = net === "on" && STO.length ? "" : `<div class="net ${net === "idle" || net === "on" ? "" : "bad"}" role="status">${net === "on" ? NET_TXT.idle : NET_TXT[net]}</div>`;
     fleetList.innerHTML = note + STO.map((s) => {
-      const st = s.st, v = st.coverage;
-      return `<button class="sc ${s === sel ? "on" : ""}" data-id="${esc(s.id)}" aria-pressed="${s === sel}"><canvas class="pt" data-pt="${esc(s.id)}" aria-hidden="true"></canvas><span class="bd"><b>${esc(st.name)}</b><span class="r"><span class="rt">${esc(st.from)} → ${esc(st.to)}</span><span class="pill" style="background:${BAND_HEX[st.band]}">${fmtCov(v)}</span></span><span class="r"><span>${st.inEca ? "ECA 안 · 스크러버 쉬는 중" : "공해 · 스크러버 가동"}</span><span>${esc(st.code)}</span></span></span></button>`;
+      const st = s.st, b = covBadge(st);
+      return `<button class="sc ${s === sel ? "on" : ""}" data-id="${esc(s.id)}" aria-pressed="${s === sel}"><canvas class="pt" data-pt="${esc(s.id)}" aria-hidden="true"></canvas><span class="bd"><b>${esc(st.name)}</b><span class="r"><span class="rt">${esc(st.from)} → ${esc(st.to)}</span><span class="pill" style="background:${b.color}">${b.card}</span></span><span class="r"><span>${st.inEca ? "ECA 안 · 스크러버 쉬는 중" : "공해 · 스크러버 가동"}</span><span>${esc(st.code)}</span></span></span></button>`;
     }).join("");
     fleetList.querySelectorAll<HTMLCanvasElement>("canvas").forEach((c) => portrait(c, c.dataset.pt ?? ""));
   }
@@ -803,7 +803,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     const s = sel;
     shipEl.hidden = !s;
     if (!s) { shipEl.replaceChildren(); KK = {}; return; }
-    const st = s.st, x = s.sample, v = st.coverage, g = 0.07;
+    const st = s.st, x = s.sample, v = st.coverage, g = 0.07, badge = covBadge(st);
     const ticks = [0, 1, 2, 3].map((n) => {
       const a = ang(n), c = Math.cos(a), si = Math.sin(a);
       return `<text x="${(100 + 106 * c).toFixed(1)}" y="${(106 - 106 * si).toFixed(1)}" font-size="17" text-anchor="middle" fill="#6A7290">${n}</text>`;
@@ -816,7 +816,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     <path d="${arcPath(Math.PI - g, (2 * Math.PI) / 3 + g, 80)}" stroke="#F0544F" stroke-width="19" fill="none" stroke-linecap="round"/><path d="${arcPath((2 * Math.PI) / 3 - g, Math.PI / 3 + g, 80)}" stroke="#FF9F1C" stroke-width="19" fill="none" stroke-linecap="round"/><path d="${arcPath(Math.PI / 3 - g, g, 80)}" stroke="#22B07D" stroke-width="19" fill="none" stroke-linecap="round"/>${ticks}
     <line x1="100" y1="100" x2="${(100 + 60 * Math.cos(a)).toFixed(1)}" y2="${(100 - 60 * Math.sin(a)).toFixed(1)}" stroke="#2E3A59" stroke-width="8" stroke-linecap="round"/>
     <circle cx="100" cy="100" r="12" fill="#FFC93C" stroke="#2E3A59" stroke-width="4"/></svg>
-    <div><div class="v" style="color:${BAND_HEX[st.band]}">${fmtCov(v)}</div><div class="l">스크러버 경제성 · 오늘</div>${x ? `<div class="l">30일 평균 <b>${fmtCov(x.avg)}</b></div>` : ""}</div></div>
+    <div><div class="v" style="color:${badge.color}">${badge.panel}</div><div class="l">스크러버 경제성 · 오늘</div>${x ? `<div class="l">30일 평균 <b>${fmtCov(x.avg)}</b></div>` : ""}</div></div>
   <div class="st ${st.inEca ? "off" : "run"}">${st.inEca ? "■ ECA 안 — 스크러버 쉬는 중, 저유황유 사용" : "● 공해 — 스크러버 가동, 고유황유 사용"}</div>
   ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd><dt>계산</dt><dd>${st.inEca ? "가동 0시간 → 0×" : `${x.fuel}×${x.spread}÷${x.lease}`}</dd></dl></div>
   <div class="mine"><div class="sub">내 보유 · ${esc(st.code)}</div><div class="big">${x.hold.toLocaleString()} 토큰</div>
@@ -1334,7 +1334,8 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       log(`${st.name} ${st.inEca ? "ECA 진입 · 스크러버 정지" : "ECA 이탈 · 스크러버 가동"}`);
     }
     if (!first && !prev.arrived && st.arrived) log(`${st.name} ${st.to} 도착`);
-    const html = `${esc(st.name)} <span class="pill" style="background:${BAND_HEX[st.band]}">${fmtCov(st.coverage)}</span>`;
+    const b = covBadge(st);
+    const html = `${esc(st.name)} <span class="pill" style="background:${b.color}">${b.label}</span>`;
     if (html !== s.labHtml) { s.lab.e.innerHTML = html; s.labHtml = html; s.lab.w = 0; }
     const key = (x: ShipState) => [x.inEca, x.coverage, x.band, x.name, x.code, x.imo, x.from, x.to].join("|");
     return first || key(prev) !== key(st);
