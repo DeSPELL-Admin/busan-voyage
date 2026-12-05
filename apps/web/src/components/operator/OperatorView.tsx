@@ -236,7 +236,7 @@ function OperatorChain() {
         </NoticeBar>
       ) : null}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_25rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_25rem]">
         <div className="grid gap-6">
           <Card className="gap-3 py-5" aria-labelledby="op-who-h" data-testid="op-who">
             <CardHeader className="px-5">

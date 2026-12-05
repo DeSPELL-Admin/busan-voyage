@@ -133,7 +133,7 @@ export function SubscribeView() {
         </StatGrid>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid gap-6">
           <Card className="gap-2 py-5" aria-labelledby="prod-h">
             <CardHeader className="px-5">

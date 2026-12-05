@@ -38,7 +38,7 @@ export function RoundHistoryTable<R>({
   labelledBy?: string;
 }) {
   return (
-    <section className={cn("grid min-w-0 gap-3", className)} aria-labelledby={labelledBy}>
+    <section className={cn("grid min-w-0 grid-cols-1 gap-3", className)} aria-labelledby={labelledBy}>
       {title || summary ? (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {title ? (
