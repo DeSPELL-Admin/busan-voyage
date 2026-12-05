@@ -116,29 +116,35 @@ for (const c of CASES) {
         const modal = page.getByTestId("alert-modal");
         await expect(modal).toHaveAttribute("data-alert-kind", "eca", { timeout: 20_000 });
         await expect(modal).toContainText("영도 파이오니어");
-        await shotPage();
+        await shotPage("eca-alert");
+        await page.keyboard.press("Escape");
+        await expect(modal).toHaveCount(0);
+        await expect(page.getByTestId("ship-not-on-map")).toHaveCount(0);
+        await shotPage("page");
         expect(warnings.filter((w) => w.includes("지도에 없는 선박"))).toEqual([]);
         return;
       }
 
-      // 배 B가 ECA에 있다는 응답을 두 번 넘게 받은 뒤에도 내 배 알림이 없어야 한다
-      await expect.poll(() => shipPolls, { timeout: 20_000 }).toBeGreaterThan(2);
-      await shotPage();
       await expect(title).toHaveText("Haeundae Star 스크러버 리스");
+      // 체인 값을 읽은 뒤에도 배 B가 ECA에 있다는 응답을 두 번 더 받는다. 그래도 내 배 알림이 없어야 한다
+      const polled = shipPolls;
+      await expect.poll(() => shipPolls, { timeout: 20_000 }).toBeGreaterThanOrEqual(polled + 2);
+      await shotPage("page");
       await expect(page.getByText("영도 파이오니어")).toHaveCount(0);
       await expect(page.getByText("부산 → 상하이")).toHaveCount(0);
       await expect(page.getByText("지도에 없는 선박").first()).toBeVisible();
       await expect(page.getByText("IMO 9876543").first()).toBeVisible();
       await expect(page.getByTestId("ship-now")).toHaveCount(0);
+      await expect(page.getByTestId("ship-not-on-map")).toBeVisible();
       await expect(page.getByTestId("alert-modal")).toHaveCount(0);
       // 돈 정보는 그대로: 투자 칸이 보이고 연간 한도에 청약한 금액이 잡힌다
       await expect(page.getByTestId("amount")).toBeVisible();
       expect(warnings.some((w) => w.includes("지도에 없는 선박") && w.includes("9876543") && w.includes("Haeundae Star"))).toBe(true);
 
-      async function shotPage() {
+      async function shotPage(name: string) {
         if (!SHOTS) return;
         await page.addStyleTag({ content: "nextjs-portal{display:none!important}" }); // next dev 표시는 찍지 않는다
-        await page.screenshot({ path: `${SHOTS}/vessel-${c.key}-1440.png`, fullPage: true });
+        await page.screenshot({ path: `${SHOTS}/vessel-${c.key}-${name}-1440.png`, fullPage: true });
       }
     });
   });

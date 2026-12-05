@@ -56,6 +56,18 @@ E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 E2E_SHOTS=<스크린샷 폴더> pnp
 
 `E2E_SHOTS`가 있으면 `operator-00-before` ~ `operator-03-missed`(두 창 나란히), `operator-04-phone`(390px), `operator-05-not-operator`를 찍는다.
 
+## 리스 선박과 지도 배 잇기 (`chain/vessel-label.spec.ts`, DES-935)
+
+리스를 두 번 만든다: 지도 목록의 IMO(9800002, 영도 파이오니어)와 목록에 없는 IMO(9876543, devnet 리스 1·2와 같은 값).
+앞은 청약 화면이 그 배로 이어지고 ECA 알림도 그 배를 가리키는지, 뒤는 다른 배로 가지 않고 체인의 이름·IMO와 「지도에 없는 선박」이 보이며
+ECA 알림이 뜨지 않는지 본다. 경우마다 웹을 다시 띄운다.
+
+```bash
+E2E_MODE=chain E2E_RPC=http://127.0.0.1:8989 E2E_SHOTS=<스크린샷 폴더> pnpm -C apps/web e2e chain/vessel-label
+```
+
+`E2E_SHOTS`가 있으면 1440px 밝은 화면으로 `vessel-listed-eca-alert`·`vessel-listed-page`·`vessel-unlisted-page`를 찍는다.
+
 ## 웹을 체인에 붙이는 환경변수
 
 | 이름 | 값 |

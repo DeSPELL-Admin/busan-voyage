@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { covBadge } from "@/components/voyage/data";
 import { cn } from "@/lib/utils";
-import { DEMO_ASSET, shipLabel } from "@/lib/lease/catalog";
+import { DEMO_ASSET, imoText, shipLabel } from "@/lib/lease/catalog";
 import { ANNUAL_LIMIT_KRW, DEMO_KRW_PER_USDC, formatAmount, krwToUsdcUnits, parseAmount, usdcUnitsToKrw } from "@/lib/money";
 import { useAlerts, type ShipStatus } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
@@ -44,6 +44,7 @@ export function SubscribeView() {
   const { connected, publicKey } = useWallet();
   const owner = publicKey?.toBase58() ?? null;
   const asset = snap?.asset ?? DEMO_ASSET;
+  // 지도 목록의 배. null이면 지도에 없는 선박이라 항로·지금 선박 상태를 잇지 않는다(DES-935)
   const ship = shipLabel(asset.shipCode);
   const keep = asset.reserveBps / 100;
   const nextRound = snap?.rounds.find((r) => r.status === "open");
@@ -121,9 +122,14 @@ export function SubscribeView() {
     <>
       <div className="grid gap-6">
         <PageTitle
-          title={<>{ship.name} 스크러버 리스</>}
-          badge={<Pill tone={asset.subscriptionOpen ? "success" : "muted"}>{asset.subscriptionOpen ? "모집 중" : "모집 마감"}</Pill>}
-          lead={<>{ship.name}에 단 스크러버의 리스료를 나눠 받는 토큰(SBL)을 사요.</>}
+          title={<>{asset.shipName} 스크러버 리스</>}
+          badge={
+            <>
+              <Pill tone={asset.subscriptionOpen ? "success" : "muted"}>{asset.subscriptionOpen ? "모집 중" : "모집 마감"}</Pill>
+              {ship ? null : <Pill tone="muted">지도에 없는 선박</Pill>}
+            </>
+          }
+          lead={<>{asset.shipName}에 단 스크러버의 리스료를 나눠 받는 토큰(SBL)을 사요.</>}
         />
         <StatGrid variant="inline">
           <StatCard label="토큰 가격" value={<>{formatAmount(asset.pricePerToken, asset.usdcDecimals)} USDC</>} tip="SBL 1개 값이에요." />
@@ -144,8 +150,14 @@ export function SubscribeView() {
             <CardContent className="px-5">
               <KeyValueList
                 items={[
-                  { label: "선박", value: <>{ship.kind} · {ship.imo}</> },
-                  { label: "항로", value: ship.route },
+                  ship
+                    ? { label: "선박", value: <>{ship.kind} · {ship.imo}</> }
+                    : {
+                        label: "선박",
+                        value: <>{imoText(asset.shipImo)} · 지도에 없는 선박</>,
+                        tip: "체인에 적힌 IMO가 지도의 배 목록에 없어서, 지도의 배·항로와 잇지 않았어요.",
+                      },
+                  ship ? { label: "항로", value: ship.route } : null,
                   { label: "배당 주기", value: "리스료가 들어올 때마다(월 1회)" },
                   {
                     label: "입금 보호 규칙",
@@ -157,7 +169,7 @@ export function SubscribeView() {
             </CardContent>
           </Card>
 
-          <ShipNow mapId={ship.mapId} />
+          {ship ? <ShipNow mapId={ship.mapId} /> : <NotOnMap />}
 
           <section className="grid gap-3" aria-labelledby="src-h">
             <h2 id="src-h" className="font-heading text-xl">
@@ -305,6 +317,18 @@ export function SubscribeView() {
         </ActionPanel>
       </div>
     </>
+  );
+}
+
+/** 지도에 없는 선박: 항해 정보를 잇지 않는다는 한 줄 */
+function NotOnMap() {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" data-testid="ship-not-on-map">
+      <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-muted-foreground/40" />
+      <p>
+        <b className="font-semibold">지금 선박 상태</b> · 지도에 없는 선박이라 항해 정보를 보여 줄 수 없어요.
+      </p>
+    </div>
   );
 }
 

@@ -127,8 +127,8 @@ export function AlertCenter({ children }: { children: ReactNode }) {
   const [ships, setShips] = useState<ShipStatus[] | null>(null);
   const [shipsDown, setShipsDown] = useState(false);
   const holder = !!snap?.investor && snap.investor.sblBalance > 0n;
-  // 내가 가진 배만 경제성 알림을 띄운다
-  const watchId = holder && owner && snap ? shipLabel(snap.asset.shipCode).mapId : null;
+  // 내가 가진 배만 경제성 알림을 띄운다. 지도에 없는 선박이면 지도 배의 알림을 띄우지 않는다(DES-935)
+  const watchId = holder && owner && snap ? (shipLabel(snap.asset.shipCode)?.mapId ?? null) : null;
 
   // 선박 상태 읽기 + 경제성 알림
   useEffect(() => {
