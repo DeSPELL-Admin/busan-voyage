@@ -4,8 +4,10 @@
 import { WalletReadyState, type WalletName } from "@solana/wallet-adapter-base";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUpRight, ChevronDown, LogOut, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { clusterLabel, explorerAddressUrl, shortAddress, solanaConfig } from "@/lib/solana/config";
-import { Dialog } from "./Dialog";
+import { Dialog, DialogTop } from "./Dialog";
 import { useWalletError } from "./wallet-error";
 
 export function WalletButton() {
@@ -39,31 +41,48 @@ export function WalletButton() {
 
   if (connected && address) {
     return (
-      <div className="walwrap" ref={wrap}>
-        <button type="button" className="wal" aria-expanded={menu} aria-controls={menuId} onClick={() => setMenu((m) => !m)} title={address}>
-          <i aria-hidden="true" />
-          {clusterLabel(solanaConfig.cluster)} · {shortAddress(address)}
-        </button>
+      <div className="relative" ref={wrap}>
+        {/* .wal: e2e가 연결된 알약을 찾는 이름 */}
+        <Button
+          type="button"
+          variant="outline"
+          className="wal h-9 gap-2 rounded-full px-3 font-mono text-xs"
+          aria-expanded={menu}
+          aria-controls={menuId}
+          onClick={() => setMenu((m) => !m)}
+          title={address}
+        >
+          <i aria-hidden="true" className="size-2 rounded-full bg-success" />
+          <span className="font-sans max-sm:hidden">{clusterLabel(solanaConfig.cluster)}</span>
+          {shortAddress(address)}
+          <ChevronDown className="size-3.5 text-muted-foreground" />
+        </Button>
         {menu ? (
-          <div className="pn walmenu" id={menuId}>
-            <div className="small mute">{wallet?.adapter.name ?? "지갑"}으로 연결한 주소</div>
-            <div className="mono" data-testid="wallet-address">
+          <div
+            className="absolute top-[calc(100%+8px)] right-0 z-50 grid w-[min(20rem,calc(100vw-24px))] gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
+            id={menuId}
+          >
+            <div className="text-xs text-muted-foreground">{wallet?.adapter.name ?? "지갑"}으로 연결한 주소</div>
+            <div className="rounded-lg bg-muted/60 p-2 font-mono text-xs break-all" data-testid="wallet-address">
               {address}
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <a className="btn sm" href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">
-                탐색기에서 보기
-              </a>
-              <button
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline" size="sm">
+                <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">
+                  탐색기에서 보기 <ArrowUpRight />
+                </a>
+              </Button>
+              <Button
                 type="button"
-                className="btn sm"
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setMenu(false);
                   void disconnect();
                 }}
               >
-                연결 끊기
-              </button>
+                <LogOut /> 연결 끊기
+              </Button>
             </div>
           </div>
         ) : null}
@@ -73,45 +92,52 @@ export function WalletButton() {
 
   return (
     <>
-      <button type="button" className="btn pri sm" onClick={() => setPicking(true)} disabled={connecting}>
+      <Button type="button" className="h-9 rounded-full px-4" onClick={() => setPicking(true)} disabled={connecting}>
+        <Wallet />
         {connecting ? "연결 중…" : "지갑 연결"}
-      </button>
+      </Button>
       {error ? (
-        <span role="alert" className="err" style={{ maxWidth: 220 }}>
+        <span role="alert" className="max-w-56 text-xs text-destructive">
           {error}
         </span>
       ) : null}
-      <Dialog open={picking} onClose={() => setPicking(false)} labelledBy={titleId}>
-        <div className="pn">
-          <div className="dh">
-            <div>
-              <h2 id={titleId}>지갑 고르기</h2>
-              <p className="mute small">솔라나 {clusterLabel(solanaConfig.cluster)} 망에 붙어요. 메인넷에는 붙지 않아요.</p>
-            </div>
-            <button type="button" className="x" aria-label="닫기" onClick={() => setPicking(false)}>
-              ×
-            </button>
+      <Dialog open={picking} onClose={() => setPicking(false)} labelledBy={titleId} className="max-w-[min(26rem,calc(100vw-24px))]">
+        <DialogTop onClose={() => setPicking(false)}>
+          <h2 id={titleId} className="font-heading text-2xl">
+            지갑 고르기
+          </h2>
+          <p className="text-sm text-muted-foreground">솔라나 {clusterLabel(solanaConfig.cluster)} 망에 붙어요. 메인넷에는 붙지 않아요.</p>
+        </DialogTop>
+        {usable.length ? (
+          <div className="grid gap-2">
+            {usable.map((w) => (
+              <button
+                key={w.adapter.name}
+                type="button"
+                onClick={() => pick(w.adapter.name)}
+                className="flex min-h-12 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left font-medium transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                {/* 지갑이 주는 아이콘(data URI). next/image로 최적화할 대상이 아니다 */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={w.adapter.icon} alt="" className="size-7 rounded-lg" />
+                {w.adapter.name}
+                <small className="ml-auto text-xs font-normal text-muted-foreground">{w.readyState === WalletReadyState.Installed ? "설치됨" : "열기"}</small>
+              </button>
+            ))}
           </div>
-          {usable.length ? (
-            <div className="wl">
-              {usable.map((w) => (
-                <button key={w.adapter.name} type="button" onClick={() => pick(w.adapter.name)}>
-                  {/* 지갑이 주는 아이콘(data URI). next/image로 최적화할 대상이 아니다 */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={w.adapter.icon} alt="" />
-                  {w.adapter.name}
-                  <small>{w.readyState === WalletReadyState.Installed ? "설치됨" : "열기"}</small>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p>
-              이 브라우저에 솔라나 지갑이 없어요. <a href="https://phantom.com/download" target="_blank" rel="noreferrer">Phantom</a>이나{" "}
-              <a href="https://solflare.com/download" target="_blank" rel="noreferrer">Solflare</a> 확장을 설치하고, 설정에서 devnet(테스트넷 모드)을 켠 뒤
-              다시 눌러 주세요.
-            </p>
-          )}
-        </div>
+        ) : (
+          <p className="text-sm">
+            이 브라우저에 솔라나 지갑이 없어요.{" "}
+            <a className="text-teal underline underline-offset-4" href="https://phantom.com/download" target="_blank" rel="noreferrer">
+              Phantom
+            </a>
+            이나{" "}
+            <a className="text-teal underline underline-offset-4" href="https://solflare.com/download" target="_blank" rel="noreferrer">
+              Solflare
+            </a>{" "}
+            확장을 설치하고, 설정에서 devnet(테스트넷 모드)을 켠 뒤 다시 눌러 주세요.
+          </p>
+        )}
       </Dialog>
     </>
   );
