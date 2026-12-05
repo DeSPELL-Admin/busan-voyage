@@ -43,7 +43,7 @@ export function Pill({ tone = "muted", children, className, ...rest }: { tone?: 
     danger: "bg-danger-soft text-destructive",
   }[tone];
   return (
-    <Badge variant="secondary" className={cn("h-6 px-2.5 text-xs whitespace-normal", t, className)} {...rest}>
+    <Badge variant="secondary" className={cn("h-auto min-h-6 px-2.5 py-0.5 text-xs whitespace-normal", t, className)} {...rest}>
       {children}
     </Badge>
   );

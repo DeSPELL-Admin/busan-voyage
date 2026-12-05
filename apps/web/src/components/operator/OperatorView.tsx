@@ -238,7 +238,7 @@ function OperatorChain() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_25rem]">
         <div className="grid gap-6">
-          <Card className="gap-3 py-5" aria-labelledby="op-who-h" data-testid="op-who">
+          <Card role="region" className="gap-3 py-5" aria-labelledby="op-who-h" data-testid="op-who">
             <CardHeader className="px-5">
               <CardTitle id="op-who-h" className="font-heading text-xl font-normal">
                 운영자 확인
@@ -349,14 +349,14 @@ function OperatorChain() {
                           {reason}
                         </p>
                       ) : null}
-                      <OpResult last={last} kind={kind} unsure={unsure} />
                     </TabsContent>
                   );
                 })}
               </Tabs>
             </>
           ) : null}
-          {ended ? <OpResult last={last} kind={last?.kind ?? "normal"} unsure={unsure} /> : null}
+          {/* 결과는 탭 밖에 한 번만 그린다. 다른 탭을 눌러도 「결과를 모르겠어요」가 가려지지 않게 */}
+          <OpResult last={last} unsure={unsure} />
           <p className="border-t pt-3 text-xs text-muted-foreground">
             한 번 기록한 회차는 되돌릴 수 없어요. 투자자 화면은 몇 초마다 체인을 다시 읽어 배당·알림·Reserve가 따라 바뀌어요.
           </p>
@@ -374,8 +374,8 @@ const UNSURE_TEXT: Record<Exclude<UnsureOutcome, "pending">, (round: number) => 
   landed: (r) => `${r}회차가 체인에 기록됐어요. 어느 거래로 기록됐는지 찾는 중이에요.`,
 };
 
-function OpResult({ last, kind, unsure }: { last: Last | null; kind: DepositKind; unsure: UnsureOutcome | null }) {
-  if (!last || last.kind !== kind) return null;
+function OpResult({ last, unsure }: { last: Last | null; unsure: UnsureOutcome | null }) {
+  if (!last) return null;
   if (last.ok === "unsure") {
     const settled = unsure && unsure !== "pending" ? unsure : null;
     return (

@@ -14,14 +14,12 @@ export function Dialog({
   labelledBy,
   children,
   className,
-  testId,
 }: {
   open: boolean;
   onClose: () => void;
   labelledBy: string;
   children: ReactNode;
   className?: string;
-  testId?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -43,7 +41,6 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
-      data-testid={testId}
       className={cn(
         // Tailwind preflight가 margin:0으로 가운데 맞춤을 지우므로 m-auto. 키가 작은 화면에서는 안에서 스크롤
         "m-auto max-h-[calc(100dvh-24px)] w-full max-w-[min(32rem,calc(100vw-24px))] overflow-auto rounded-2xl border bg-popover p-0 text-popover-foreground shadow-xl backdrop:bg-[#10142a]/55 backdrop:backdrop-blur-[2px]",

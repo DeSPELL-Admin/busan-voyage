@@ -205,7 +205,9 @@ export function AlertCenter({ children }: { children: ReactNode }) {
       deposit,
       dismissDeposit,
     }),
-    [owner, ships, shipsDown, deposit, dismissDeposit],
+    // deposit은 렌더마다 새 객체라 key로만 비교한다(배 폴링마다 소비자가 다시 그려지지 않게)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [owner, ships, shipsDown, depositKeyOf, dismissDeposit],
   );
 
   return (

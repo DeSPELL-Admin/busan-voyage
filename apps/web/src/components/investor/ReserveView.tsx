@@ -116,7 +116,7 @@ export function ReserveView() {
           </div>
         </ReserveProgress>
 
-        <Card className="gap-3 py-5" aria-labelledby="when-h">
+        <Card role="region" className="gap-3 py-5" aria-labelledby="when-h">
           <CardHeader className="px-5">
             <CardTitle id="when-h" className="font-heading text-xl font-normal">
               언제 돌려받나요?

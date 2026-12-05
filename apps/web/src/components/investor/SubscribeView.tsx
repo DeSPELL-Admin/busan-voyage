@@ -135,7 +135,7 @@ export function SubscribeView() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid gap-6">
-          <Card className="gap-2 py-5" aria-labelledby="prod-h">
+          <Card role="region" className="gap-2 py-5" aria-labelledby="prod-h">
             <CardHeader className="px-5">
               <CardTitle id="prod-h" className="font-heading text-xl font-normal">
                 상품 조건

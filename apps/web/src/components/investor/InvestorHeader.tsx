@@ -30,8 +30,8 @@ export function InvestorHeader() {
       right={
         <>
           {source.kind === "demo" ? (
-            <Pill tone="info" title="거래를 체인에 보내지 않는 가짜 구현이에요" className="max-sm:hidden">
-              데모 모드
+            <Pill tone="info" title="거래를 체인에 보내지 않는 가짜 구현이에요">
+              데모<span className="max-sm:hidden"> 모드</span>
             </Pill>
           ) : null}
           <TutorialButton />
