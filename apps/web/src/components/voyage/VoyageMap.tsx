@@ -60,7 +60,7 @@ export function VoyageMap() {
         <div className="t">
           <span id="simT">—</span>
           <small>
-            예시 항적 · 실제 AIS 아님<span className="kst"> · KST · 부산은 <span id="phase">낮</span></span>
+            예시 항적 · 실제 AIS 아님 · KST<span className="ph"> · 부산은 <span id="phase">낮</span></span>
           </small>
         </div>
         <div className="seg" id="spd" role="group" aria-label="재생 속도">
