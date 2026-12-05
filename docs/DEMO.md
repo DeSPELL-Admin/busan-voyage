@@ -9,13 +9,16 @@
 |---|---|
 | 서버 실행. 리플레이를 **처음부터** 튼다 | `node --env-file=<토큰 파일> scripts/replay-speed.mjs 600 --restart` 뒤 `curl <주소>/api/ships`에 배 2척 |
 | 웹을 체인 모드로 실행 | 청약 머리글이 「devnet」(로컬이면 「로컬」) + 「지갑 연결 전」 |
-| 리스가 만들어져 있고, 촬영 지갑이 화이트리스트에 있다 | `anchor migrate`(`LEASE_INIT=1 LEASE_INVESTORS=<지갑>`) 출력의 `subscriptionOpen: true`, `rounds: 0 / 24` |
+| 리스가 만들어져 있고, 촬영 지갑이 화이트리스트에 있다 | `anchor migrate`(`LEASE_INIT=1 LEASE_INVESTORS=<지갑>`) 출력의 `subscriptionOpen: true`, `rounds: 0 / 24`, `vessel: Yeongdo Pioneer (IMO 9800002)` |
 | 촬영 지갑에 SOL과 시험 USDC(최소 3,000)가 있다 | 지갑 잔액 |
 | 브라우저: 1280×800 이상, 확대 100%, 지갑 확장 프로그램 로그인, 알림·다른 탭 닫기 | |
 | 튜토리얼을 다시 보려면 사이트 저장소를 비운다(처음 방문 상태) | 튜토리얼 「배에 다는 배기가스 세탁기」(1 / 3)가 뜬다 |
 | 운영자 입금 4·5·6단계: 운영자용 크롬 프로필에 운영자 키를 가져온 지갑(README 「7. 운영자 입금」), 운영자 SOL과 USDC(회차마다 기본 30,000) | 운영자 프로필 창의 `/operator`에 「연결한 지갑이 이 리스의 운영자예요」와 「1회차」 세 칸의 계산이 보인다(청약 전이면 「아직 청약된 SBL이 없어요」가 함께 나오는 것이 맞다) |
 | 두 창을 나란히: 왼쪽 운영자 프로필 `/operator`, 오른쪽 투자자 프로필 `/dividends` | 두 창의 지갑 주소가 다르다 |
 | 예비: 운영자 키파일로 스크립트 | `pnpm deposit normal --lease <leaseAsset> --url devnet --dry-run`이 「회차 #0 · 정상」을 보여 준다 |
+
+리스 선박은 IMO로 지도의 배와 이어진다(DES-935). 웹은 목록에 없는 IMO의 리스를 「지도에 없는 선박」으로 보이고 지도 배·ECA 알림과 잇지 않는다.
+2026-12-06 기준 devnet 리스 1·2는 옛 기본값(`Haeundae Star`, IMO 9876543)이라 이렇게 보인다. 촬영 리스는 지금 기본값(IMO 9800002, 영도 파이오니어)으로 새로 만들고, 웹의 `NEXT_PUBLIC_LEASE_ASSET`을 그 주소로 바꿔 다시 빌드한다.
 
 촬영 직전에 한 번 끝까지 리허설하면 리플레이와 리스 상태가 소모된다(회차는 되돌릴 수 없다). 촬영은 **새 리스(`LEASE_ID`를 바꿔)**에서 한다.
 
