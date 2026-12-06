@@ -8,8 +8,8 @@ import { TxLink } from "./TxLink";
 
 export { STATUS_LABEL, StatusBadge as StatusPill } from "@/components/bv/StatusBadge";
 
-const dateFmt = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" });
-export const fmtDate = (d: Date | null) => (d ? dateFmt.format(d) : "—");
+// 날짜 글자는 지도 패널(DES-940)과 같은 함수
+export { fmtDate } from "@/lib/lease/holding";
 
 export const usd = (units: bigint, decimals = 6) => `${formatAmount(units, decimals)} USDC`;
 

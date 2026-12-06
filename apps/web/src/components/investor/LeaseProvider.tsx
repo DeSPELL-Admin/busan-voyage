@@ -45,7 +45,8 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
   const source = useMemo(() => createLeaseSource(connection), [connection]);
   // 어느 지갑으로 읽은 상태인지 같이 둔다. 지갑이 바뀌면 다시 읽을 때까지 옛 지갑 값을 보이지 않는다.
   const [loaded, setLoaded] = useState<{ owner: string | null; snap: LeaseSnapshot } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // 읽기 실패도 어느 지갑으로 읽다 난 것인지 같이 둔다. 지갑이 바뀌면 옛 실패를 보이지 않는다(읽는 중으로 보인다)
+  const [loadError, setLoadError] = useState<{ owner: string | null; message: string } | null>(null);
   const [pending, setPending] = useState<ActionKey | null>(null);
   const [phase, setPhase] = useState<LeaseCtx["phase"]>(null);
   const [last, setLast] = useState<{ owner: string; result: NonNullable<LeaseCtx["last"]> } | null>(null);
@@ -73,7 +74,7 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
       return s;
     } catch (e) {
       if (id !== reqId.current) return null;
-      setLoadError(describeTxError(e));
+      setLoadError({ owner: publicKey?.toBase58() ?? null, message: describeTxError(e) });
       return null;
     }
     // publicKey 객체는 렌더마다 같지 않을 수 있어 주소 글자로 묶는다
@@ -145,12 +146,13 @@ export function LeaseProvider({ children }: { children: ReactNode }) {
 
   const snap = loaded && loaded.owner === owner ? loaded.snap : null;
   const lastForOwner = last && last.owner === owner ? last.result : null;
+  const errorForOwner = loadError && loadError.owner === owner ? loadError.message : null;
   const value = useMemo<LeaseCtx>(
     () => {
-      const err = solanaConfigError ? `솔라나 설정이 잘못됐어요: ${solanaConfigError}` : loadError;
+      const err = solanaConfigError ? `솔라나 설정이 잘못됐어요: ${solanaConfigError}` : errorForOwner;
       return { source, snap, loading: snap === null && err === null, loadError: err, refresh, pending, phase, last: lastForOwner, act };
     },
-    [source, snap, loadError, refresh, pending, phase, lastForOwner, act],
+    [source, snap, errorForOwner, refresh, pending, phase, lastForOwner, act],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

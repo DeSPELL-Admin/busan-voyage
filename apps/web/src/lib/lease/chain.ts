@@ -21,6 +21,7 @@ import { type Connection, PublicKey, Transaction } from "@solana/web3.js";
 import { signAndSend } from "../solana/send";
 import { assetShip, sameVesselName, shipLabel } from "./catalog";
 import { claimTxFor, createTxHistory } from "./history";
+import { shareOf } from "./holding";
 import type { LeaseSnapshot, LeaseSource, RoundInfo, TxSigner } from "./types";
 
 const COMMITMENT = "confirmed" as const;
@@ -34,7 +35,6 @@ function parseLease(address: string): PublicKey | null {
   }
 }
 
-const share = (amount: bigint, mine: bigint, sold: bigint) => (sold > 0n ? (amount * mine) / sold : 0n);
 
 /** 선박 경고는 선박마다 한 번만(load는 폴링마다 돈다) */
 const warnedVessels = new Set<string>();
@@ -98,7 +98,7 @@ export function createChainSource(connection: Connection, leaseAddress: string):
     const mine = record?.tokens ?? 0n;
     const sold = lease.tokensSold;
     const roundInfos: RoundInfo[] = rounds.map((r) => {
-      const myPayout = share(r.toDividend, mine, sold);
+      const myPayout = shareOf(r.toDividend, mine, sold);
       return {
         index: r.round + 1,
         dueAt: new Date(r.dueTs * 1000),
@@ -106,7 +106,7 @@ export function createChainSource(connection: Connection, leaseAddress: string):
         status: r.status,
         deposited: r.amount,
         myPayout,
-        myReserved: share(r.toReserve, mine, sold),
+        myReserved: shareOf(r.toReserve, mine, sold),
         claimed: !!record && r.round < record.claimedThroughRound,
         depositTx: h.deposit.get(r.round),
         claimTx: claimTxFor(r.round, myPayout, record?.claimedThroughRound ?? null, myClaims),
@@ -156,7 +156,7 @@ export function createChainSource(connection: Connection, leaseAddress: string):
       reserve: owner
         ? {
             myHeld: record ? reserveShare(lease, record) : 0n,
-            myReleasedTotal: share(lease.totalReserveReleased, mine, sold),
+            myReleasedTotal: shareOf(lease.totalReserveReleased, mine, sold),
             consecutiveNormal: lease.consecutiveNormal,
             releasable: canReleaseReserve(lease),
             releaseTx: h.release,

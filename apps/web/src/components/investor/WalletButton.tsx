@@ -11,11 +11,10 @@ import { Dialog, DialogTop } from "./Dialog";
 import { useWalletError } from "./wallet-error";
 
 export function WalletButton() {
-  const { wallets, wallet, publicKey, connecting, connected, select, disconnect } = useWallet();
-  const { error, clear } = useWalletError();
+  const { wallet, publicKey, connecting, connected, disconnect } = useWallet();
+  const { error } = useWalletError();
   const [picking, setPicking] = useState(false);
   const [menu, setMenu] = useState(false);
-  const titleId = useId();
   const menuId = useId();
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -30,14 +29,7 @@ export function WalletButton() {
     return () => document.removeEventListener("mousedown", off);
   }, [menu]);
 
-  const usable = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
   const address = publicKey?.toBase58();
-
-  function pick(name: WalletName) {
-    clear();
-    select(name); // autoConnect가 켜져 있어 고르면 바로 연결을 부탁한다
-    setPicking(false);
-  }
 
   if (connected && address) {
     return (
@@ -101,44 +93,62 @@ export function WalletButton() {
           {error}
         </span>
       ) : null}
-      <Dialog open={picking} onClose={() => setPicking(false)} labelledBy={titleId} className="max-w-[min(26rem,calc(100vw-24px))]">
-        <DialogTop onClose={() => setPicking(false)}>
-          <h2 id={titleId} className="font-heading text-2xl">
-            지갑 고르기
-          </h2>
-          <p className="text-sm text-muted-foreground">솔라나 {clusterLabel(solanaConfig.cluster)} 망에 붙어요. 메인넷에는 붙지 않아요.</p>
-        </DialogTop>
-        {usable.length ? (
-          <div className="grid gap-2">
-            {usable.map((w) => (
-              <button
-                key={w.adapter.name}
-                type="button"
-                onClick={() => pick(w.adapter.name)}
-                className="flex min-h-12 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left font-medium transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                {/* 지갑이 주는 아이콘(data URI). next/image로 최적화할 대상이 아니다 */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={w.adapter.icon} alt="" className="size-7 rounded-lg" />
-                {w.adapter.name}
-                <small className="ml-auto text-xs font-normal text-muted-foreground">{w.readyState === WalletReadyState.Installed ? "설치됨" : "열기"}</small>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm">
-            이 브라우저에 솔라나 지갑이 없어요.{" "}
-            <a className="text-teal underline underline-offset-4" href="https://phantom.com/download" target="_blank" rel="noreferrer">
-              Phantom
-            </a>
-            이나{" "}
-            <a className="text-teal underline underline-offset-4" href="https://solflare.com/download" target="_blank" rel="noreferrer">
-              Solflare
-            </a>{" "}
-            확장을 설치하고, 설정에서 devnet(테스트넷 모드)을 켠 뒤 다시 눌러 주세요.
-          </p>
-        )}
-      </Dialog>
+      <WalletPicker open={picking} onClose={() => setPicking(false)} />
     </>
+  );
+}
+
+/** 지갑 고르기 대화상자. 머리글 연결 단추와 지도 패널의 「지갑 연결」(DES-940)이 같이 쓴다 */
+export function WalletPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { wallets, select } = useWallet();
+  const { clear } = useWalletError();
+  const titleId = useId();
+  const usable = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
+
+  function pick(name: WalletName) {
+    clear();
+    select(name); // autoConnect가 켜져 있어 고르면 바로 연결을 부탁한다
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} labelledBy={titleId} className="max-w-[min(26rem,calc(100vw-24px))]">
+      <DialogTop onClose={onClose}>
+        <h2 id={titleId} className="font-heading text-2xl">
+          지갑 고르기
+        </h2>
+        <p className="text-sm text-muted-foreground">솔라나 {clusterLabel(solanaConfig.cluster)} 망에 붙어요. 메인넷에는 붙지 않아요.</p>
+      </DialogTop>
+      {usable.length ? (
+        <div className="grid gap-2">
+          {usable.map((w) => (
+            <button
+              key={w.adapter.name}
+              type="button"
+              onClick={() => pick(w.adapter.name)}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left font-medium transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              {/* 지갑이 주는 아이콘(data URI). next/image로 최적화할 대상이 아니다 */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={w.adapter.icon} alt="" className="size-7 rounded-lg" />
+              {w.adapter.name}
+              <small className="ml-auto text-xs font-normal text-muted-foreground">{w.readyState === WalletReadyState.Installed ? "설치됨" : "열기"}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm">
+          이 브라우저에 솔라나 지갑이 없어요.{" "}
+          <a className="text-teal underline underline-offset-4" href="https://phantom.com/download" target="_blank" rel="noreferrer">
+            Phantom
+          </a>
+          이나{" "}
+          <a className="text-teal underline underline-offset-4" href="https://solflare.com/download" target="_blank" rel="noreferrer">
+            Solflare
+          </a>{" "}
+          확장을 설치하고, 설정에서 devnet(테스트넷 모드)을 켠 뒤 다시 눌러 주세요.
+        </p>
+      )}
+    </Dialog>
   );
 }

@@ -14,6 +14,7 @@ import {
   covBadge, fmtCov, zonesFromGeoJson, type LonLat, type ShipSample, type Zone,
 } from "./data";
 import { REPLAY_CONTROLS, apiUrl, getJson, wsUrl } from "./api";
+import { fleetMark, shipHolding, type MapHoldings } from "@/lib/lease/holding";
 
 declare global {
   interface Window {
@@ -101,8 +102,15 @@ interface Label {
   port?: [number, number, number];
 }
 
-/** 지도를 root 안에 띄운다. 돌려준 함수를 부르면 모두 치운다. */
-export function startVoyage(root: HTMLElement): () => void {
+export interface Voyage {
+  /** 모두 치운다 */
+  stop(): void;
+  /** 「내 보유」(패널·함대 목록)를 바꾼다. 데모면 샘플, 체인이면 지갑의 실제 보유(DES-940, lib/lease/holding.ts) */
+  setHoldings(h: MapHoldings): void;
+}
+
+/** 지도를 root 안에 띄운다. holdings는 처음 「내 보유」 상태 */
+export function startVoyage(root: HTMLElement, holdings: MapHoldings): Voyage {
   let disposed = false;
   const offs: (() => void)[] = [];
   const timers = new Set<number>();
@@ -783,8 +791,8 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
   function renderFleet() {
     const note = net === "on" && STO.length ? "" : `<div class="net ${net === "idle" || net === "on" ? "" : "bad"}" role="status">${net === "on" ? NET_TXT.idle : NET_TXT[net]}</div>`;
     fleetList.innerHTML = note + STO.map((s) => {
-      const st = s.st, b = covBadge(st);
-      return `<button class="sc ${s === sel ? "on" : ""}" data-id="${esc(s.id)}" aria-pressed="${s === sel}"><canvas class="pt" data-pt="${esc(s.id)}" aria-hidden="true"></canvas><span class="bd"><b>${esc(st.name)}</b><span class="r"><span class="rt">${esc(st.from)} → ${esc(st.to)}</span><span class="pill" style="background:${b.color}">${b.card}</span></span><span class="r"><span>${st.inEca ? "ECA 안 · 스크러버 쉬는 중" : "공해 · 스크러버 가동"}</span><span>${esc(st.code)}</span></span></span></button>`;
+      const st = s.st, b = covBadge(st), mark = fleetMark(holdings, s.id);
+      return `<button class="sc ${s === sel ? "on" : ""}" data-id="${esc(s.id)}" aria-pressed="${s === sel}"><canvas class="pt" data-pt="${esc(s.id)}" aria-hidden="true"></canvas><span class="bd"><b>${esc(st.name)}</b>${mark ? ` <span class="hold" data-testid="fleet-hold">${esc(mark)}</span>` : ""}<span class="r"><span class="rt">${esc(st.from)} → ${esc(st.to)}</span><span class="pill" style="background:${b.color}">${b.card}</span></span><span class="r"><span>${st.inEca ? "ECA 안 · 스크러버 쉬는 중" : "공해 · 스크러버 가동"}</span><span>${esc(st.code)}</span></span></span></button>`;
     }).join("");
     fleetList.querySelectorAll<HTMLCanvasElement>("canvas").forEach((c) => portrait(c, c.dataset.pt ?? ""));
   }
@@ -800,6 +808,8 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     shipEl.hidden = !s;
     if (!s) { shipEl.replaceChildren(); KK = {}; return; }
     const st = s.st, x = s.sample, v = st.coverage, g = 0.07, badge = covBadge(st);
+    // 내 보유 칸과 청약 단추: 데모는 샘플, 체인은 지갑의 실제 보유(샘플 숫자를 섞지 않는다)
+    const ph = shipHolding(holdings, { mapId: s.id, code: st.code }, x), m = ph.mine;
     const ticks = [0, 1, 2, 3].map((n) => {
       const a = ang(n), c = Math.cos(a), si = Math.sin(a);
       return `<text x="${(100 + 106 * c).toFixed(1)}" y="${(106 - 106 * si).toFixed(1)}" font-size="17" text-anchor="middle" fill="#6A7290">${n}</text>`;
@@ -814,12 +824,10 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     <circle cx="100" cy="100" r="12" fill="#FFC93C" stroke="#2E3A59" stroke-width="4"/></svg>
     <div><div class="v" style="color:${badge.color}">${badge.panel}</div><div class="l">스크러버 경제성 · 오늘</div>${x ? `<div class="l">30일 평균 <b>${fmtCov(x.avg)}</b></div>` : ""}</div></div>
   <div class="st ${st.inEca ? "off" : "run"}">${st.inEca ? "■ ECA 안 — 스크러버 쉬는 중, 저유황유 사용" : "● 공해 — 스크러버 가동, 고유황유 사용"}</div>
-  ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd></dl></div>
-  <div class="mine"><div class="sub">내 보유 · ${esc(st.code)}</div><div class="big">${x.hold.toLocaleString()} 토큰</div>
-  <div>다음 배당 12/31 · 예상 ₩${x.est.toLocaleString()}</div>
-  <p>배당은 선사의 실제 리스료 입금 기준이에요.</p></div>` : ""}
+  ${x ? `<div class="hide-m"><dl><dt>연료 소모</dt><dd>${x.fuel} t/일</dd><dt>유종 가격차</dt><dd>$${x.spread}/t</dd><dt>일 리스료</dt><dd>$${x.lease}</dd></dl></div>` : ""}
+  ${m ? `<div class="mine" data-testid="ship-hold" tabindex="-1"><div class="sub">${esc(m.sub)}</div>${m.big ? `<div class="big">${esc(m.big)}</div>` : ""}${m.lines.map((l) => `<div>${esc(l)}</div>`).join("")}${m.note ? `<p>${esc(m.note)}</p>` : ""}${m.connect ? `<button class="btn" id="conn">지갑 연결</button>` : ""}</div>` : ""}
   <button class="btn" id="see"></button>
-  <button class="btn pri" id="sub">추가 청약</button>`;
+  ${ph.subscribe ? `<button class="btn pri" id="sub">${esc(ph.subscribe)}</button>` : ""}`;
     KK = {};
     shipEl.querySelectorAll<HTMLElement>("[data-k]").forEach((e) => (KK[e.dataset.k ?? ""] = e));
     const pc = shipEl.querySelector("canvas");
@@ -1443,7 +1451,7 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
       load.textContent = "육지 지도를 불러오지 못했어요. 새로고침해 주세요.";
     });
 
-  return () => {
+  const stop = () => {
     disposed = true;
     window.__voyageReady = false;
     ac.abort();
@@ -1477,5 +1485,21 @@ void main(){va=a;vc=col;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=s
     fleetList.replaceChildren();
     shipEl.replaceChildren();
     load.classList.remove("off");
+  };
+  return {
+    stop,
+    setHoldings(h) {
+      if (disposed) return;
+      holdings = h;
+      // 다시 그리면 목록·패널의 단추가 새로 생긴다. 키보드 초점이 거기 있었으면 같은 단추로(사라졌으면 보유 칸으로) 돌려놓는다
+      const a = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const box = a && fleetList.contains(a) ? fleetList : a && shipEl.contains(a) ? shipEl : null;
+      const key = a?.id ? `#${CSS.escape(a.id)}` : a?.dataset.id ? `[data-id="${CSS.escape(a.dataset.id)}"]` : null;
+      renderFleet();
+      renderShip();
+      if (!box) return;
+      const back = (key ? box.querySelector<HTMLElement>(key) : null) ?? (box === shipEl ? shipEl.querySelector<HTMLElement>(".mine") : null);
+      back?.focus({ preventScroll: true });
+    },
   };
 }
