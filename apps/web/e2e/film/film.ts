@@ -567,6 +567,7 @@ async function main() {
       const record = async (kind: "normal" | "late", round: number) => {
         // 앞 회차를 기록한 뒤 화면이 체인을 다시 읽어 「N회차 기록」으로 바뀔 때까지 기다린다(먼저 누르면 앱이 「다음 회차가 바뀌었어요」로 막는다)
         await O.getByText(`${round}회차 기록`, { exact: true }).or(O.getByLabel(`${round}회차 기록 고르기`)).first().waitFor({ timeout: 60_000 });
+        mark(`r${round}.ready`); // 이 앞의 대기(화면이 체인을 다시 읽기까지)는 편집에서 잘라 낸다
         await click(O, O.getByTestId(`op-tab-${kind}`), 500);
         await typeSlow(O, O.getByTestId("op-amount"), "30");
         await click(O, O.getByTestId(`op-record-${kind}`), 0);

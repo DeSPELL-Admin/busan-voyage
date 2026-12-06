@@ -57,7 +57,7 @@ const SCENES = [
     id: "06",
     len: 23,
     parts: [
-      { side: SIDE, from: "s6.start", to: "s6.deposited+2.5" },
+      { side: SIDE, from: "r2.ready-0.5", to: "s6.deposited+2.5" },
       { side: SIDE, from: "s6.notice-1", to: "s6.end" },
     ],
     sub: "7일 · 30% · 2회는 데모 가정",
@@ -65,10 +65,12 @@ const SCENES = [
   {
     id: "07",
     len: 21,
-    // 화면이 체인을 다시 읽기까지(해제 단추)와 받기 서명 확정까지의 대기를 잘라 낸다
+    // 화면이 체인을 다시 읽기까지(4회차 기록 단추, 해제 단추)와 해제·받기 서명이 확정되기까지의 대기를 잘라 낸다
     parts: [
-      { side: SIDE, from: "s7.start", to: "s7.dep4+2" },
-      { side: SIDE, from: "s7.release.ready-1", to: "s7.claim.click+1.5" },
+      { side: SIDE, from: "r3.ready-0.5", to: "s7.dep3+1" },
+      { side: SIDE, from: "r4.ready-0.5", to: "s7.dep4+2" },
+      { side: SIDE, from: "s7.release.ready-1", to: "s7.release.click+1.5" },
+      { side: SIDE, from: "s7.released-1", to: "s7.claim.click+1.5" },
       { side: SIDE, from: "s7.claimed-0.5", to: "s7.end" },
     ],
   },
