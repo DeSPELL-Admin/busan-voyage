@@ -182,7 +182,7 @@ export function SubscribeView() {
             <ol className="grid gap-px overflow-hidden rounded-xl border bg-border">
               {[
                 "선사가 스크러버를 쓰는 대가로 리스료를 발행 측 계좌에 내요.",
-                "DB증권이 받은 리스료를 솔라나 금고(Vault)에 넣어요. 넣은 기록은 누구나 볼 수 있어요.",
+                "운영자가 받은 리스료를 솔라나 금고(Vault)에 넣어요. 넣은 기록은 누구나 볼 수 있어요.",
                 "SBL을 가진 만큼 배당이 생기고, 배당 화면에서 지갑으로 받아요.",
               ].map((t, i) => (
                 <li key={i} className="flex items-start gap-3 bg-card px-4 py-3 text-sm">
@@ -296,7 +296,7 @@ export function SubscribeView() {
               onClick={pay}
               data-testid="pay"
             >
-              {busy ? pendingLabel(phase) : "DB증권 계좌에서 결제"}
+              {busy ? pendingLabel(phase) : "증권 계좌에서 결제"}
             </Button>
             {reason ? (
               <p id={reasonId} className="text-center text-sm text-muted-foreground">
