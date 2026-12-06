@@ -566,7 +566,15 @@ async function main() {
       await sleep(2000);
       const record = async (kind: "normal" | "late", round: number) => {
         // 앞 회차를 기록한 뒤 화면이 체인을 다시 읽어 「N회차 기록」으로 바뀔 때까지 기다린다(먼저 누르면 앱이 「다음 회차가 바뀌었어요」로 막는다)
-        await O.getByText(`${round}회차 기록`, { exact: true }).or(O.getByLabel(`${round}회차 기록 고르기`)).first().waitFor({ timeout: 60_000 });
+        const next = O.getByText(`${round}회차 기록`, { exact: true }).or(O.getByLabel(`${round}회차 기록 고르기`)).first();
+        // 공개 RPC가 429로 막히면 화면이 체인을 다시 읽지 못하고 멈춰 있을 때가 있다. 45초 안에 안 바뀌면 새로고침한다
+        if (!(await next.waitFor({ timeout: 45_000 }).then(() => true, () => false))) {
+          log(`${round}회차 기록 단추가 안 보여 운영자 화면을 새로고침`);
+          await O.reload();
+          await hideDev(O);
+          await connectIfNeeded(O);
+          await next.waitFor({ timeout: 90_000 });
+        }
         mark(`r${round}.ready`); // 이 앞의 대기(화면이 체인을 다시 읽기까지)는 편집에서 잘라 낸다
         await click(O, O.getByTestId(`op-tab-${kind}`), 500);
         await typeSlow(O, O.getByTestId("op-amount"), "30");
