@@ -125,7 +125,7 @@ export function ReserveView() {
             <ol className="grid gap-3 text-sm">
               {[
                 `지연 뒤 리스료가 마감 안에 들어오는 정상 입금이 ${need}번 이어지면,`,
-                "누구나 해제를 부를 수 있어요. 운영사 허락이 필요 없어요.",
+                "운영사 허락 없이 누구나 해제할 수 있어요.",
                 "풀린 몫은 지분대로 나뉘어 배당과 함께 「받기」로 받아요.",
               ].map((t, i) => (
                 <li key={i} className="flex items-start gap-3">
