@@ -579,7 +579,9 @@ async function main() {
         await click(O, O.getByTestId(`op-tab-${kind}`), 500);
         await typeSlow(O, O.getByTestId("op-amount"), "30");
         await click(O, O.getByTestId(`op-record-${kind}`), 0);
+        mark(`r${round}.click`); // 누른 뒤 서명이 확정되기까지(rN.click~rN.done)는 편집에서 잘라 낸다
         await O.getByTestId("op-done").filter({ hasText: `${round}회차` }).waitFor({ timeout: 90_000 });
+        mark(`r${round}.done`);
         tx(`deposit_lease_payment ${round}회차 ${kind === "late" ? "지연" : "정상"} 30 USDC`, "운영자(웹)");
         save();
       };
