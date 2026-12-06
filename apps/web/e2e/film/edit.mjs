@@ -52,7 +52,16 @@ const SCENES = [
   },
   { id: "03", len: 18, parts: [{ clip: INV, from: "s3.ready", to: "s3.end" }] },
   { id: "04", len: 17, parts: [{ clip: INV, from: "s4.start", to: "s4.end" }] },
-  { id: "05", len: 17, parts: [{ side: SIDE, from: "s5.start", to: "s5.end" }] },
+  {
+    id: "05",
+    len: 17,
+    // 투자자 화면이 「배당 받기」를 띄우기까지와 받기 서명이 확정되기까지의 대기를 잘라 낸다
+    parts: [
+      { side: SIDE, from: "s5.start", to: "s5.deposited+2" },
+      { side: SIDE, from: "s5.claim.ready-1", to: "s5.claim.click+1.5" },
+      { side: SIDE, from: "s5.claimed-0.5", to: "s5.end" },
+    ],
+  },
   {
     id: "06",
     len: 23,

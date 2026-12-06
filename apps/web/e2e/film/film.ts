@@ -589,7 +589,9 @@ async function main() {
       mark("s5.deposited");
       const claimAll = I.getByTestId("claim-all");
       await claimAll.waitFor({ timeout: 60_000 });
+      mark("s5.claim.ready"); // 투자자 화면이 체인을 다시 읽기까지의 대기는 편집에서 잘라 낸다
       await sleep(1000);
+      mark("s5.claim.click");
       await click(I, claimAll, 0);
       await I.getByRole("status").filter({ hasText: "받았어요" }).first().waitFor({ timeout: 90_000 });
       tx("claim 30 USDC", "투자자(웹)");
