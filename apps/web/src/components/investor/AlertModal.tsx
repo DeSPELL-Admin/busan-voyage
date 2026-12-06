@@ -68,7 +68,7 @@ function copyFor(alert: InvestorAlert, asset: AssetInfo): Copy {
         },
         next: [
           "다음 회차도 늦으면 그 회차 배당도 같은 비율로 보관돼요.",
-          `정상 입금이 ${asset.releaseAfterNormal}번 이어지면 누구나 해제를 부를 수 있고, 풀린 몫은 Reserve 화면에서 받아요.`,
+          `정상 입금이 ${asset.releaseAfterNormal}번 이어지면 누구나 보관분을 해제할 수 있고, 풀린 몫은 Reserve 화면에서 받아요.`,
           "선사가 리스료를 끝내 내지 못하면 원금 손실이 생길 수 있어요.",
         ],
       };
