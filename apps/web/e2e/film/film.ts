@@ -513,8 +513,15 @@ async function main() {
       await hold.waitFor({ timeout: 30_000 }).catch(() => log("내 보유 3,000이 안 보임"));
       const see = p.locator("#ship #see");
       if (await see.isEnabled().catch(() => false)) await click(p, see, 1500);
-      await moveTo(p, hold);
-      await sleep(4500);
+      // 말(약 16초)에 맞춰 게이지 → 내 보유 → 카드의 「내 보유 3,000」 순서로 천천히 짚는다
+      await sleep(1500);
+      const hover = async (loc: Locator, ms: number) => {
+        if (await loc.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false)) await moveTo(p, loc);
+        await sleep(ms);
+      };
+      await hover(p.locator("#ship .gauge").first(), 5000);
+      await hover(hold, 5000);
+      await hover(p.locator('#fleetList .sc[data-id="B"]').getByTestId("fleet-hold").first(), 3000);
       mark("s3.end");
 
       // ④ 3600배속 → ECA 진입 토스트·알림 → 쉬는 중 → 60배속

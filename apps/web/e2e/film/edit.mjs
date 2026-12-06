@@ -40,22 +40,22 @@ const at = (c, spec) => {
 const INV = "s2-4-investor";
 const SIDE = { left: "s5-7-operator", right: "s5-7-investor" };
 const SCENES = [
-  { id: "01", len: 6, parts: [{ clip: "s1-map", from: "s1.start+0.3", to: "s1.start+6.3" }], sub: "예시 항적 · 실제 AIS 아님" },
+  { id: "01", len: 9, parts: [{ clip: "s1-map", from: "s1.start+0.3", to: "s1.start+9.3" }], sub: "예시 항적 · 실제 AIS 아님" },
   {
     id: "02",
-    len: 44,
+    len: 42,
     parts: [
       { clip: INV, from: "s2.tut.start", to: "s2.tut.end", fit: 14 },
-      { clip: INV, from: "s2.form.start", to: "s2.risk.done+0.3" },
-      { clip: INV, from: "s2.pay.click-1.2", to: "s2.end" },
+      { clip: INV, from: "s2.form.start", to: "s2.risk.done+0.3", sub: "증권사 채널 청약 화면(가정)" },
+      { clip: INV, from: "s2.pay.click-1.2", to: "s2.end", sub: "증권사 채널 청약 화면(가정)" },
     ],
   },
-  { id: "03", len: 12, parts: [{ clip: INV, from: "s3.ready", to: "s3.end" }] },
-  { id: "04", len: 18, parts: [{ clip: INV, from: "s4.start", to: "s4.end" }] },
-  { id: "05", len: 18, parts: [{ side: SIDE, from: "s5.start", to: "s5.end" }] },
+  { id: "03", len: 18, parts: [{ clip: INV, from: "s3.ready", to: "s3.end" }] },
+  { id: "04", len: 17, parts: [{ clip: INV, from: "s4.start", to: "s4.end" }] },
+  { id: "05", len: 17, parts: [{ side: SIDE, from: "s5.start", to: "s5.end" }] },
   {
     id: "06",
-    len: 25,
+    len: 23,
     parts: [
       { side: SIDE, from: "s6.start", to: "s6.deposited+2.5" },
       { side: SIDE, from: "s6.notice-1", to: "s6.end" },
@@ -64,16 +64,18 @@ const SCENES = [
   },
   {
     id: "07",
-    len: 25,
+    len: 21,
+    // 화면이 체인을 다시 읽기까지(해제 단추)와 받기 서명 확정까지의 대기를 잘라 낸다
     parts: [
       { side: SIDE, from: "s7.start", to: "s7.dep4+2" },
-      { side: SIDE, from: "s7.release.ready-1", to: "s7.end" },
+      { side: SIDE, from: "s7.release.ready-1", to: "s7.claim.click+1.5" },
+      { side: SIDE, from: "s7.claimed-0.5", to: "s7.end" },
     ],
   },
   {
     id: "08",
-    len: 20,
-    parts: [{ clip: "s8-explorer", from: "s8.start", to: "s8.end", fit: 12 }, ...(endCard ? [{ still: endCard, len: 8 }] : [])],
+    len: 21,
+    parts: [{ clip: "s8-explorer", from: "s8.start", to: "s8.end", fit: 12 }, ...(endCard ? [{ still: endCard, len: 9 }] : [])],
     sub: "선박·항적·수치는 예시 · 체인 거래는 devnet 실제",
   },
 ];
@@ -81,7 +83,7 @@ const scenes = run.mode === "sample" ? SCENES.slice(0, 2) : SCENES;
 
 // ── 자막 PNG ─────────────────────────────
 async function subtitles() {
-  const texts = [...new Set(scenes.map((s) => s.sub).filter(Boolean))];
+  const texts = [...new Set(scenes.flatMap((s) => [s.sub, ...s.parts.map((p) => p.sub)]).filter(Boolean))];
   const files = {};
   if (!texts.length) return files;
   const browser = await chromium.launch();
@@ -119,6 +121,14 @@ function part(p, out) {
     ff(["-ss", a.toFixed(2), "-t", (b - a).toFixed(2), "-i", C.file, "-vf", NORM, ...ENC, out]);
   }
   if (p.fit) fitTo(out, p.fit);
+  if (p.sub) overlay(out, subs[p.sub]);
+}
+
+/** 자막 PNG를 얹는다(제자리에서 바꾼다) */
+function overlay(file, png) {
+  const tmp = file.replace(/\.mp4$/, ".sub.mp4");
+  ff(["-i", file, "-i", png, "-filter_complex", "[0:v][1:v]overlay=0:0[v]", "-map", "[v]", ...ENC, tmp]);
+  execFileSync("mv", [tmp, file]);
 }
 
 /** 길이를 맞춘다: 짧으면 마지막 화면을 멈춰 늘이고, 길면 빠르게 튼다 */
