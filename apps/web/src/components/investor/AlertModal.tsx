@@ -12,13 +12,7 @@ import type { InvestorAlert } from "@/lib/alerts";
 import { shipByMapId } from "@/lib/lease/catalog";
 import type { AssetInfo } from "@/lib/lease/types";
 import { formatAmount } from "@/lib/money";
-
-/** 받침 있으면 a, 없으면 b(이/가, 은/는) */
-export function josa(word: string, a: string, b: string): string {
-  const c = word.charCodeAt(word.length - 1);
-  if (c < 0xac00 || c > 0xd7a3) return `${a}(${b})`;
-  return (c - 0xac00) % 28 ? a : b;
-}
+import { josa } from "@/lib/josa";
 
 interface Copy {
   badge: string;
