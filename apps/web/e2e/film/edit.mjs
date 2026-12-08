@@ -3,7 +3,8 @@
 //   node apps/web/e2e/film/edit.mjs <run 폴더> <결과 폴더> [끝 장 그림.png] [--voice <음성 폴더>]
 //
 // 장면 길이는 그 장면의 말 길이에 맞춘다(앞 0.4초, 뒤 약 1초). 말 구간은 voice-demo.json에 있다.
-// 지갑 대기·로딩은 표시(mark) 사이를 잘라 내고, 그래도 길면 운영자 입력 구간만 1.25~1.5배로 튼다. 남으면 마지막 화면을 멈춰 늘인다.
+// 지갑 대기·로딩은 표시(mark) 사이를 잘라 내고, 그래도 길면 일부 조각을 빠르게 튼다(④ 리플레이 1.8배, ⑦ 3·4회차 1.25~1.5배). 남으면 마지막 화면을 멈춰 늘인다.
+// ②의 청약 조각과 ⑦의 3·4회차 조각은 대기를 자르지 않고 이어 튼다. 다시 녹화해 대기가 길어지면 장면이 말보다 길어지고 「말이 끝난 뒤 N초 빈다」 경고가 나온다.
 // ⑤~⑦은 운영자 창·투자자 창을 나란히 놓고 이름표를 달며, 지금 움직이는 쪽만 밝게 두고 다른 쪽은 어둡고 흐리게 한다.
 // 말 자막·작은 자막·이름표는 Playwright로 투명 PNG를 그려 얹는다(이 기계의 ffmpeg에 글자 필터가 없어도 된다).
 // 결과: scene-01.mp4 … scene-08.mp4(말 자막 없음), demo-silent.mp4(말 자막 있음, 소리 없음), demo.srt, timeline.json,
@@ -17,6 +18,10 @@ import { chromium } from "@playwright/test";
 const argv = process.argv.slice(2);
 const vi = argv.indexOf("--voice");
 const voiceDir = vi >= 0 ? argv.splice(vi, 2)[1] : undefined;
+if (vi >= 0 && (!voiceDir || voiceDir.startsWith("--"))) {
+  console.error("--voice 뒤에 음성 폴더를 적어야 한다");
+  process.exit(2);
+}
 const [runDir, outDir, endCard] = argv;
 if (!runDir || !outDir) {
   console.error("사용법: node apps/web/e2e/film/edit.mjs <run 폴더> <결과 폴더> [끝 장 그림.png] [--voice <음성 폴더>]");
@@ -107,7 +112,7 @@ const SCENES = [
   },
   {
     id: "07",
-    // 회차 기록 서명, 화면이 체인을 다시 읽기까지(4회차 기록 단추, 해제 단추), 해제·받기 서명이 확정되기까지의 대기를 잘라 낸다
+    // 3회차 서명, 해제 단추가 뜨기까지, 해제·받기 서명이 확정되기까지의 대기를 잘라 낸다(3회차 확정 → 4회차 기록은 1.5배로 이어 튼다)
     parts: [
       { side: SIDE, from: "r3.click-1.0", to: "r3.click+0.6", speed: 1.25 },
       { side: SIDE, from: "r3.done-0.2", to: "r4.click+0.6", speed: 1.5 },
@@ -250,7 +255,9 @@ function concat(files, out, enc = ENC) {
 function partLen(p) {
   if (p.still) return p.len ?? 0;
   const C = clip(p.side ? p.side.left : p.clip);
-  return (at(C, p.to) - at(C, p.from)) / (p.speed ?? 1);
+  const d = (at(C, p.to) - at(C, p.from)) / (p.speed ?? 1);
+  if (!(d > 0.1)) throw new Error(`조각 길이가 맞지 않다(${d.toFixed(2)}초): ${p.from} → ${p.to}. 이 녹화의 표시 시각에 맞게 장면 표를 고친다`);
+  return d;
 }
 
 // ── 시간표: 말을 놓고 장면 길이를 정한다 ─────────────────────────────
@@ -261,7 +268,10 @@ for (const s of scenes) {
   const starts = fixed.reduce((acc, d) => [...acc, acc.at(-1) + d], [0]);
   const sents = [];
   for (const [id, pi, pos] of s.say) {
-    let t = starts[pi] + LEAD, prev;
+    // 앞 블록 말이 아직 끝나지 않았으면 겹치지 않게 그 뒤로 민다
+    const after = sents.length ? sents.at(-1).end + 0.35 : 0;
+    if (after > starts[pi] + LEAD) console.warn(`  ! 장면 ${s.id}: ${id} 말을 앞 말 뒤로 ${(after - starts[pi] - LEAD).toFixed(1)}초 민다`);
+    let t = Math.max(starts[pi] + LEAD, after), prev;
     for (const x of block(id).sentences) {
       if (prev) t += x.file === prev.file ? x.from - prev.to : (x.gap ?? 0.35);
       sents.push({ ...x, block: id, pos, start: t, end: t + (x.to - x.from) });
@@ -293,7 +303,7 @@ cues.forEach((c, i) => {
   c.png = path.join(work, `cap-${String(i).padStart(2, "0")}.png`);
   // 다음 문장까지 0.8초 안이면 자막을 이어 두어 깜박이지 않게 한다. 아니면 말 끝 0.3초 뒤에 내린다
   const next = cues[i + 1];
-  c.show = [c.start, next && next.start - c.end < 0.8 ? next.start : c.end + 0.3];
+  c.show = [c.start, next && next.start - c.end < 0.8 ? next.start - 0.01 : c.end + 0.3];
   items.push({ file: c.png, html: captionHtml(c.lines, c.pos) });
 });
 await drawPngs(items);
@@ -351,7 +361,7 @@ if (voiceDir) {
   const mix = `${cues.map((_, i) => `[a${i}]`).join("")}amix=inputs=${cues.length}:normalize=0:duration=longest,apad=whole_dur=${total.toFixed(3)},atrim=end=${total.toFixed(3)}[a]`;
   const audio = path.join(work, "voice.m4a");
   ff([...files.flatMap(([, f]) => ["-i", path.join(voiceDir, f)]), "-filter_complex", `${chains.join(";")};${mix}`, "-map", "[a]", "-c:a", "aac", "-b:a", "192k", audio]);
-  const final = path.join(outDir, "demo-final.mp4");
+  const final = path.join(outDir, run.mode === "sample" ? "demo-sample-final.mp4" : "demo-final.mp4");
   ff(["-i", silent, "-i", audio, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy", "-shortest", "-movflags", "+faststart", final]);
   console.log(`완성: ${final} (${dur(final).toFixed(1)}초, 음성 포함)`);
 }
