@@ -42,6 +42,10 @@ test("체험 지갑: 서명 기능이 없고 거래는 보내지 않는다", asy
 
 test("체험 지갑: 체인 모드로 만들어지면 연결을 거절한다", async () => {
   const w = new TrialWalletAdapter("chain");
+  // WalletProvider의 onError(지갑 단추 옆 글)가 보이도록 error 이벤트로도 알린다
+  const errors: string[] = [];
+  w.on("error", (e) => errors.push(e.message));
   await assert.rejects(() => w.connect(), /데모 모드에서만/);
   assert.equal(w.publicKey, null);
+  assert.deepEqual(errors, ["체험 지갑은 데모 모드에서만 써요"]);
 });

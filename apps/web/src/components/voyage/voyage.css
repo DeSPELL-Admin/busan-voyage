@@ -141,11 +141,15 @@
 .vm #leg{display:none}
 }
 @media(max-width:760px){
-.vm{--fr:6px}
-.vm #hdr nav,.vm #clk .wal,.vm #leg{display:none}
-.vm #hdr{right:var(--o)}
+/* --hh: 머리글 높이(제목 줄 + 메뉴 줄). 그 아래 시계 패널·확대 단추·알림이 이만큼 내려간다 */
+.vm{--fr:6px;--hh:86px}
+.vm #clk .wal,.vm #leg{display:none}
+/* 폰 머리글(DES-975): 투자자 화면처럼 메뉴를 제목 아래 한 줄로 내린다. 넘치면 가로로 민다 */
+.vm #hdr{right:var(--o);flex-wrap:wrap;row-gap:2px;padding:6px 8px 4px 14px}
 .vm #hdr h1{font-size:20px}
-.vm #clk{top:calc(var(--o) + 56px);left:var(--o);right:var(--o);justify-content:space-between}
+.vm #hdr nav{flex-basis:100%;margin-left:-6px;overflow-x:auto;scrollbar-width:none}
+.vm #hdr nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 10px;font-size:13px;white-space:nowrap}
+.vm #clk{top:calc(var(--o) + var(--hh));left:var(--o);right:var(--o);justify-content:space-between}
 /* 좁은 화면: 출처 줄(예시 항적 · 실제 AIS 아님)이 배속 단추 뒤로 잘리지 않게 낱말 단위로 줄을 바꾼다(DES-909) */
 .vm #clk .t small{white-space:normal;word-break:keep-all}
 .vm .seg .u{display:none}
@@ -155,7 +159,8 @@
 .vm #fleet .sc{margin:0;padding:6px 8px}
 .vm #fleet .net{margin:0;flex:1;padding:8px 10px}
 .vm #fleet .sc .pt,.vm #fleet .sc .r:last-child,.vm #fleet .sc .rt{display:none}
-.vm #nav{bottom:auto;top:calc(var(--o) + 142px);padding:6px}
+.vm #nav{bottom:auto;top:calc(var(--o) + var(--hh) + 86px);padding:6px}
+.vm #toast{top:calc(var(--o) + var(--hh) + 16px)}
 .vm .zb{flex-direction:column}
 .vm #ship{top:auto;bottom:calc(var(--o) + 80px);left:var(--o);right:var(--o);width:auto;max-height:40vh;padding:10px 12px}
 .vm #ship.mc{display:none}

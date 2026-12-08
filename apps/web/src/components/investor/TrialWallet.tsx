@@ -5,6 +5,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { CirclePlay } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { leaseSourceKind } from "@/lib/lease";
 import { isTrialWalletName, TRIAL_WALLET_NAME } from "@/lib/solana/trial-wallet";
 import { cn } from "@/lib/utils";
 import { useWalletError } from "./wallet-error";
@@ -12,7 +13,8 @@ import { useWalletError } from "./wallet-error";
 export function useTrialWallet() {
   const { wallets, wallet, connected, connecting, select } = useWallet();
   const { clear } = useWalletError();
-  const available = wallets.some((w) => isTrialWalletName(w.adapter.name));
+  // 체인 모드는 Providers가 체험 지갑을 넣지 않지만, 모드도 함께 본다(두 겹)
+  const available = leaseSourceKind() === "demo" && wallets.some((w) => isTrialWalletName(w.adapter.name));
   function start() {
     if (!available) return;
     clear();

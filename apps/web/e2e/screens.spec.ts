@@ -226,3 +226,47 @@ test("데모: 지갑 확장 없이 「지갑 없이 체험하기」로 청약 �
 
   expect(errors).toEqual([]);
 });
+
+// DES-975: 폰 폭 지도 화면에서도 머리글 메뉴로 청약·배당 내역·Reserve에 간다(데스크톱 메뉴는 그대로)
+test("지도: 머리글 메뉴로 청약·배당 내역·Reserve에 간다(폰은 제목 아래 줄, DES-975)", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript(() => window.localStorage.setItem("bv.tutorial.seen", "1"));
+  await mockVoyageServer(page);
+  await page.goto("/");
+  await openMap(page);
+
+  const nav = page.locator(".vm #hdr nav");
+  await expect(nav).toBeVisible();
+  for (const name of ["항해 지도", "청약", "배당 내역", "Reserve"]) await expect(nav.getByRole("link", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  // 메뉴 줄이 시계 패널·확대 단추·함대 목록을 덮지 않는다
+  const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+  const hdr = await box(".vm #hdr");
+  for (const sel of [".vm #clk", ".vm #nav", ".vm #fleet"]) {
+    const b = await box(sel);
+    const overlap = b.x < hdr.x + hdr.width && hdr.x < b.x + b.width && b.y < hdr.y + hdr.height && hdr.y < b.y + b.height;
+    expect(overlap, `${sel}가 머리글과 겹친다`).toBe(false);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  if (SHOTS) {
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-map-menu.png` });
+  }
+
+  for (const [name, path, heading] of [
+    ["청약", "/subscribe", /스크러버 리스/],
+    ["배당 내역", "/dividends", "배당 내역"],
+    ["Reserve", "/reserve", "Reserve"],
+  ] as const) {
+    await nav.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    // 투자자 화면 머리글의 「항해 지도」로 돌아온다
+    await page.getByRole("banner").getByRole("link", { name: "항해 지도" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(nav).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
