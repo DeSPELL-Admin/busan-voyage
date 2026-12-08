@@ -7,40 +7,48 @@
 
 /*
  * 색 토큰(shadcn 이름). 컴포넌트는 이 토큰만 쓴다.
- * 밝게: 지도 양피지 바탕 + 남색 글자, 주 단추는 지도 금색, 강조는 바다 청록.
+ * 밝게: 흰 바탕 + 남색 글자, 주 단추와 강조는 바다 파랑 하나(DES-957, 시안 1번).
+ *   배지·알약·알림 띠는 「잉크 + 점」(시안 A): 옅은 회색 면에 남색 글자, 상태는 작은 표시(--mark-*) 하나로만 나눈다.
+ *   그래서 success·warning·info의 -soft는 모두 같은 회색이고, 글자색은 파랑(success)·동백(warning·destructive)·남색(info)이다.
  * 어둡게: 지도 밤하늘 남색 바탕, 금색 주 단추는 그대로.
- * shadcn 기본에 더한 것: success·warning·info(판정 배지·띠), teal(링크·막대), gold·parchment(귀여운 포인트).
+ * shadcn 기본에 더한 것: success·warning·info(판정 배지·띠), teal(링크·막대), gold·parchment(귀여운 포인트), mark-*(상태 표시).
  */
 :root {
   color-scheme: light;
-  --background: #faf7f0;
-  --foreground: #1f2a44;
+  --background: #ffffff;
+  --foreground: #0f2140;
   --card: #ffffff;
-  --card-foreground: #1f2a44;
+  --card-foreground: #0f2140;
   --popover: #ffffff;
-  --popover-foreground: #1f2a44;
-  --primary: #ffc93c;
-  --primary-foreground: #2a2112;
-  --secondary: #f3eee2;
-  --secondary-foreground: #1f2a44;
-  --muted: #f3eee2;
-  --muted-foreground: #687086;
-  --accent: #e8f4f4;
-  --accent-foreground: #14595d;
-  --destructive: #c8402f;
-  --border: #e7e1d3;
-  --input: #ddd5c3;
-  --ring: #2ba3a8;
-  --success: #18794e;
-  --success-soft: #e3f4ea;
-  --warning: #9a5b00;
-  --warning-soft: #fdf0d6;
-  --danger-soft: #fbe6e2;
-  --info: #14707a;
-  --info-soft: #e6f3f5;
-  --teal: #1e9aa0;
-  --gold: #ffc93c;
-  --parchment: #fff1d2;
+  --popover-foreground: #0f2140;
+  --primary: #1d6fd6;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f5f9;
+  --secondary-foreground: #0f2140;
+  --muted: #f2f5f9;
+  --muted-foreground: #55627a;
+  --accent: #ebf3fd;
+  --accent-foreground: #14549f;
+  --destructive: #a3242f;
+  --border: #e1e7ef;
+  --input: #cfd8e3;
+  --ring: #1d6fd6;
+  --success: #14549f;
+  --success-soft: #f2f5f9;
+  --warning: #a3242f;
+  --warning-soft: #f2f5f9;
+  --danger-soft: #f2f5f9;
+  --info: #0f2140;
+  --info-soft: #f2f5f9;
+  --teal: #1d6fd6;
+  --gold: #cfe2fb;
+  --parchment: #e3eefc;
+  /* 상태 표시(●◆■○)의 색. 모양은 StatusMark와 voyage.css .pill::before */
+  --mark-ok: #1d6fd6;
+  --mark-late: #d0313d;
+  --mark-missed: #d0313d;
+  --mark-mid: #b7791f;
+  --mark-off: #8a94a6;
   --radius: 0.875rem;
 }
 
@@ -74,6 +82,12 @@
   --teal: #4cc3c8;
   --gold: #ffc93c;
   --parchment: #2a2f52;
+  /* 다크는 예전 점 색 그대로(모양만 ●◆■○) */
+  --mark-ok: #4cc38a;
+  --mark-late: #f2b457;
+  --mark-missed: #f0716a;
+  --mark-mid: #f2b457;
+  --mark-off: rgb(154 163 192 / 60%);
 }
 
 @theme inline {
@@ -107,6 +121,11 @@
   --color-teal: var(--teal);
   --color-gold: var(--gold);
   --color-parchment: var(--parchment);
+  --color-mark-ok: var(--mark-ok);
+  --color-mark-late: var(--mark-late);
+  --color-mark-missed: var(--mark-missed);
+  --color-mark-mid: var(--mark-mid);
+  --color-mark-off: var(--mark-off);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

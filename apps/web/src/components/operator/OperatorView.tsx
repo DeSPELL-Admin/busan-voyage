@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatusPill } from "@/components/investor/ui";
+import { StatusMark } from "@/components/bv/StatusBadge";
 import { leaseSourceKind } from "@/lib/lease";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { findDepositTx, loadOperator, type OperatorSnapshot, parseLeaseAddress, sendDeposit, UnsureTxError, walletBlocker } from "@/lib/operator/chain";
@@ -307,7 +308,7 @@ function OperatorChain() {
                 <TabsList className="grid h-10! w-full grid-cols-3">
                   {DEPOSIT_KINDS.map((kind) => (
                     <TabsTrigger key={kind} value={kind} data-testid={`op-tab-${kind}`} className="gap-1.5">
-                      <span aria-hidden="true" className={cn("size-1.5 rounded-full", kind === "normal" ? "bg-success" : kind === "late" ? "bg-warning" : "bg-destructive")} />
+                      <StatusMark kind={kind === "normal" ? "ok" : kind} />
                       {KIND[kind].label}
                     </TabsTrigger>
                   ))}

@@ -1,7 +1,7 @@
 /* 메인 지도(작은 지구). 시안 docs/prototype/busan-voyage-planet.html의 CSS를 .vm 아래로 가뒀다.
  * DES-899: 떠 있는 패널만 앱 토큰(globals.css)으로 다시 입혔다. 1px 선·부드러운 그림자, 다크 테마는 토큰이 따라 바뀐다.
  * 3D 장면(캔버스)과 지구 위 글자표(.lb)의 색은 장면 색이라 테마와 상관없이 그대로 둔다(--scene-ink). */
-.vm{--bez:var(--background);--panel:var(--card);--ink:var(--foreground);--mute:var(--muted-foreground);--line:var(--border);--scene-ink:#2E3A59;--gold:#FFC93C;--coral:#FF6B5B;--red:#F0544F;--amber:#FF9F1C;--green:#22B07D;--eca-gray:#6A7290;--sky:var(--ring);--fr:10px;--o:calc(var(--fr) + 12px)}
+.vm{--bez:var(--background);--panel:var(--card);--ink:var(--foreground);--mute:var(--muted-foreground);--line:var(--border);--scene-ink:#2E3A59;--gold:#FFC93C;--coral:#FF6B5B;--red:#F0544F;--amber:#FF9F1C;--green:#22B07D;--sky:var(--ring);--fr:10px;--o:calc(var(--fr) + 12px)}
 .vm *{box-sizing:border-box;min-width:0}
 .vm{position:fixed;inset:0;overflow:hidden;color:var(--ink);font:15px/1.5 var(--font-noto-sans),system-ui,sans-serif;
   background:radial-gradient(ellipse 80% 70% at 50% 45%,#5458A8 0%,#33367A 50%,#1F2152 100%)}
@@ -48,7 +48,14 @@
 .vm .sc b{font:16px var(--font-jua),sans-serif}
 .vm .sc .r{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute);margin-top:2px;gap:6px;white-space:nowrap}
 .vm .pt{flex:none;width:58px;height:40px;border-radius:10px;background:#BDE7F5;border:1px solid var(--line)}
-.vm .pill{font-size:12px;font-weight:600;padding:1px 9px;border-radius:999px;color:#fff;white-space:nowrap}
+/* 배수 칩 「잉크 + 점」(DES-957): 흰 면 + 남색 글자 + 표시 하나(안전 ● 파랑 · 주의 ◆ 금색 · 위험 ■ 동백 · ECA 안 ○ 회색).
+ * 지구 위 이름표에도 붙어서 장면 색처럼 테마와 상관없이 흰 칩이다. 표시 색은 globals.css --mark-* */
+.vm .pill{font-size:12px;font-weight:600;padding:1px 9px;border-radius:6px;color:#0f2140;background:#fff;border:1px solid #cfd8e3;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.vm .pill::before{content:"";width:7px;height:7px;flex:none;box-sizing:border-box}
+.vm .pill.b-safe::before{background:var(--mark-ok);border-radius:50%}
+.vm .pill.b-caution::before{background:var(--mark-mid);border-radius:1px;transform:rotate(45deg) scale(.9)}
+.vm .pill.b-danger::before{background:var(--mark-missed);border-radius:1px}
+.vm .pill.b-eca::before{border:1.5px solid var(--mark-off);border-radius:50%}
 .vm .tg{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);margin-top:4px}
 .vm .tg input{width:16px;height:16px;accent-color:var(--teal)}
 .vm #tourBtn{width:100%;margin-top:10px}
@@ -66,11 +73,15 @@
 .vm .gauge{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
 .vm .gauge svg{width:150px;height:92px;flex:none}
 .vm .gauge .v{font:600 34px/1 var(--font-noto-sans),sans-serif;font-variant-numeric:tabular-nums}
+/* 패널 큰 배수 숫자: 칩과 맞춰 위험만 동백, ECA 안은 흐린 글자. 게이지 호(초록·주황·빨강)는 그래프라 그대로 */
+.vm .gauge .v.b-safe,.vm .gauge .v.b-caution{color:var(--ink)}
+.vm .gauge .v.b-danger{color:var(--destructive)}
+.vm .gauge .v.b-eca{color:var(--mute)}
 .vm .gauge .l{font-size:13px;color:var(--mute)}
 .vm .st{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;font-size:13px;font-weight:500;margin:6px 0 10px}
-.vm .st.run{background:var(--success-soft);color:var(--success)}
-/* ECA 안 상태 줄: 설계대로 쉬는 때라 경보색 대신 지도 배지와 같은 회색(--eca-gray = data.ts ECA_GRAY, DES-922). 반투명 바탕·글자색 섞기라 밝은·다크 테마 모두 맞는다 */
-.vm .st.off{background:color-mix(in srgb,var(--eca-gray) 14%,transparent);color:color-mix(in oklab,var(--mute) 70%,var(--ink))}
+.vm .st.run{background:var(--muted);color:var(--ink)}
+/* ECA 안 상태 줄: 설계대로 쉬는 때라 경보색 대신 흐린 글자(DES-922). 공해 줄과 같은 회색 면(DES-957 「잉크 + 점」) */
+.vm .st.off{background:var(--muted);color:var(--mute)}
 .vm dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0 0 10px;font-size:13px}
 .vm dt{color:var(--mute)}
 .vm dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
@@ -119,7 +130,7 @@
 .vm .lb.sh{font:14px var(--font-jua),sans-serif;color:var(--scene-ink);background:#fff;border:2px solid var(--scene-ink);border-radius:12px;padding:2px 8px;display:flex;gap:6px;align-items:center;box-shadow:0 2px 0 var(--scene-ink)}
 .vm .lb.sh.on{background:var(--gold)}
 .vm .lb.sh::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--scene-ink);border-bottom:0}
-.vm .lb.sh .pill{font-size:12px;padding:0 7px;border-width:1.5px}
+.vm .lb.sh .pill{font-size:12px;padding:0 7px}
 .vm #load{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:#33367A;color:#FFF1D2;font:22px var(--font-jua),sans-serif;transition:opacity .8s}
 .vm #load.off{opacity:0;pointer-events:none}
 .vm #fps{position:fixed;left:50%;top:var(--o);transform:translateX(-50%);z-index:6;font:700 12px ui-monospace,monospace;background:var(--scene-ink);color:#fff;padding:2px 8px;border-radius:8px}

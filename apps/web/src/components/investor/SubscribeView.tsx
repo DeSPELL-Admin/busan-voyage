@@ -12,7 +12,7 @@ import { KeyValueList } from "@/components/bv/KeyValueList";
 import { LearnCards } from "@/components/bv/LearnCards";
 import { PageTitle } from "@/components/bv/PageTitle";
 import { StatCard, StatGrid } from "@/components/bv/StatGrid";
-import { Pill } from "@/components/bv/StatusBadge";
+import { Pill, StatusMark } from "@/components/bv/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -182,7 +182,7 @@ export function SubscribeView() {
             <ol className="grid gap-px overflow-hidden rounded-xl border bg-border">
               {[
                 "선사가 스크러버를 쓰는 대가로 리스료를 발행 측 계좌에 내요.",
-                "DB증권이 받은 리스료를 솔라나 금고(Vault)에 넣어요. 넣은 기록은 누구나 볼 수 있어요.",
+                "운영자가 받은 리스료를 솔라나 금고(Vault)에 넣어요. 넣은 기록은 누구나 볼 수 있어요.",
                 "SBL을 가진 만큼 배당이 생기고, 배당 화면에서 지갑으로 받아요.",
               ].map((t, i) => (
                 <li key={i} className="flex items-start gap-3 bg-card px-4 py-3 text-sm">
@@ -296,7 +296,7 @@ export function SubscribeView() {
               onClick={pay}
               data-testid="pay"
             >
-              {busy ? pendingLabel(phase) : "DB증권 계좌에서 결제"}
+              {busy ? pendingLabel(phase) : "증권 계좌에서 결제"}
             </Button>
             {reason ? (
               <p id={reasonId} className="text-center text-sm text-muted-foreground">
@@ -350,19 +350,12 @@ function ShipNow({ mapId }: { mapId: string }) {
       </div>
     );
   }
-  // ECA 안은 설계대로 스크러버를 쉬는 때라 경보 색 대신 회색 「ECA 안 · 쉬는 중」(지도 배지와 같은 말, DES-920·922).
-  // 회색은 ECA_GRAY 대신 테마 토큰(muted-foreground)을 쓴다: 밝은 테마에서는 같은 계열이고, 다크 카드 위에서 ECA_GRAY는 흐리다
-  const tone = s.inEca ? "muted" : s.band === "caution" ? "warning" : s.band === "danger" ? "danger" : "success";
+  // ECA 안은 설계대로 스크러버를 쉬는 때라 경보 표시 대신 ○ 회색 「ECA 안 · 쉬는 중」(지도 배지와 같은 말·같은 표시, DES-920·922·957)
+  const mark = s.inEca ? "off" : s.band === "caution" ? "mid" : s.band === "danger" ? "missed" : "ok";
   const where = s.arrived ? "도착했어요" : s.inEca ? `배출규제해역(${s.zoneName ?? "ECA"})을 지나는 중` : "정상 항해 중";
   return (
     <div className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm" data-testid="ship-now">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-1.5 size-2 shrink-0 rounded-full",
-          tone === "muted" ? "bg-muted-foreground/40" : tone === "warning" ? "bg-warning" : tone === "danger" ? "bg-destructive" : "bg-success",
-        )}
-      />
+      <StatusMark kind={mark} className="mt-[7px]" />
       {/* 바뀌는 글만 알린다(ⓘ 단추는 알림 영역 밖) */}
       <div className="grid gap-0.5">
         <p role="status">
