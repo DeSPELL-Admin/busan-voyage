@@ -8,9 +8,10 @@
 
 | 제출물 | 링크 |
 |---|---|
-| 데모 영상 (3분) | 제출 뒤 채움 |
-| 라이브 URL | 제출 뒤 채움 |
-| 소개서 | 제출 뒤 채움 |
+| 데모 영상 (2분 18초) | https://youtu.be/IzbZlv0qhMY |
+| 피칭 영상 (2분 32초) | https://youtu.be/ocUtwGsnWCs |
+| 라이브 URL | https://busan-voyage.despell.io (데모 모드: 거래를 보내지 않음. 지갑 확장이 없으면 「지갑 없이 체험하기」로 청약 → 배당 → Reserve까지 눌러 볼 수 있다) |
+| 소개서 | 해커톤 제출 폼에 PDF로 냄 |
 | devnet 프로그램 | [`mq4CWMh5nD5MfBPtBN6HhDczE6FqxRfrR8hqG9sGM5d`](https://explorer.solana.com/address/mq4CWMh5nD5MfBPtBN6HhDczE6FqxRfrR8hqG9sGM5d?cluster=devnet) |
 
 ![항해 지도: 리스 선박 두 척과 스크러버 경제성 게이지, 배출규제해역(ECA) 안의 배는 「쉬는 중」](docs/images/map.png)
