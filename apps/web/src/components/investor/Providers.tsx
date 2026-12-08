@@ -6,14 +6,17 @@ import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react
 import type { WalletError } from "@solana/wallet-adapter-base";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { leaseSourceKind } from "@/lib/lease";
 import { solanaConfig } from "@/lib/solana/config";
+import { trialWallets } from "@/lib/solana/trial-wallet";
 import { AlertCenter } from "./AlertCenter";
 import { LeaseProvider } from "./LeaseProvider";
 import { WalletErrorContext } from "./wallet-error";
 
 export function Providers({ children }: { children: ReactNode }) {
-  // Phantom·Solflare·Backpack 등은 wallet-standard로 스스로 등록되므로 따로 넣지 않는다
-  const wallets = useMemo(() => [], []);
+  // Phantom·Solflare·Backpack 등은 wallet-standard로 스스로 등록되므로 따로 넣지 않는다.
+  // 데모 모드에서만 지갑 확장 없이 쓰는 체험 지갑을 함께 넣는다(DES-975). 체인 모드는 빈 목록
+  const wallets = useMemo(() => trialWallets(leaseSourceKind()), []);
   const [walletError, setWalletError] = useState<string | null>(null);
   const onError = useCallback((e: WalletError) => {
     // 콘솔에 찍지 않고 지갑 단추 옆에 보인다

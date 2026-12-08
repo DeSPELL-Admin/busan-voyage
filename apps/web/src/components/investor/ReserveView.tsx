@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DEMO_ASSET } from "@/lib/lease/catalog";
 import { cn } from "@/lib/utils";
 import { useLease } from "./LeaseProvider";
+import { TrialWalletButton } from "./TrialWallet";
 import { TxLink } from "./TxLink";
 import { ActionResult, MissingTx, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
 
@@ -49,7 +50,7 @@ export function ReserveView() {
       <PageTitle title="Reserve" />
       {!connected ? (
         <NoticeBar tone="info" variant="inline">
-          지갑을 연결하면 보관 중인 내 몫이 보여요.
+          지갑을 연결하면 보관 중인 내 몫이 보여요. <TrialWalletButton variant="link" />
         </NoticeBar>
       ) : null}
 

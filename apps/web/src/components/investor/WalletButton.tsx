@@ -7,7 +7,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, LogOut, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clusterLabel, explorerAddressUrl, shortAddress, solanaConfig } from "@/lib/solana/config";
+import { isTrialWalletName } from "@/lib/solana/trial-wallet";
 import { Dialog, DialogTop } from "./Dialog";
+import { TrialMark, TrialWalletButton, useTrialWallet } from "./TrialWallet";
 import { useWalletError } from "./wallet-error";
 
 export function WalletButton() {
@@ -30,6 +32,7 @@ export function WalletButton() {
   }, [menu]);
 
   const address = publicKey?.toBase58();
+  const trial = isTrialWalletName(wallet?.adapter.name);
 
   if (connected && address) {
     return (
@@ -45,7 +48,7 @@ export function WalletButton() {
           title={address}
         >
           <i aria-hidden="true" className="size-2 rounded-full bg-success" />
-          <span className="font-sans max-sm:hidden">{clusterLabel(solanaConfig.cluster)}</span>
+          {trial ? <TrialMark /> : <span className="font-sans max-sm:hidden">{clusterLabel(solanaConfig.cluster)}</span>}
           {shortAddress(address)}
           <ChevronDown className="size-3.5 text-muted-foreground" />
         </Button>
@@ -55,15 +58,22 @@ export function WalletButton() {
             id={menuId}
           >
             <div className="text-xs text-muted-foreground">{wallet?.adapter.name ?? "지갑"}으로 연결한 주소</div>
+            {trial ? (
+              <p className="text-xs text-muted-foreground" data-testid="trial-note">
+                데모용 임시 주소예요. 실제 돈이 아니고, 새로고침하면 처음부터 다시 시작해요.
+              </p>
+            ) : null}
             <div className="rounded-lg bg-muted/60 p-2 font-mono text-xs break-all" data-testid="wallet-address">
               {address}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">
-                  탐색기에서 보기 <ArrowUpRight />
-                </a>
-              </Button>
+              {trial ? null : (
+                <Button asChild variant="outline" size="sm">
+                  <a href={explorerAddressUrl(address)} target="_blank" rel="noreferrer">
+                    탐색기에서 보기 <ArrowUpRight />
+                  </a>
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -103,7 +113,10 @@ export function WalletPicker({ open, onClose }: { open: boolean; onClose: () => 
   const { wallets, select } = useWallet();
   const { clear } = useWalletError();
   const titleId = useId();
-  const usable = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
+  // 체험 지갑(데모 모드만)은 설치한 지갑 목록과 따로 아래에 둔다
+  const usable = wallets.filter(
+    (w) => !isTrialWalletName(w.adapter.name) && (w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable),
+  );
 
   function pick(name: WalletName) {
     clear();
@@ -149,6 +162,19 @@ export function WalletPicker({ open, onClose }: { open: boolean; onClose: () => 
           확장을 설치하고, 설정에서 devnet(테스트넷 모드)을 켠 뒤 다시 눌러 주세요.
         </p>
       )}
+      <TrialWalletChoice onStart={onClose} />
     </Dialog>
+  );
+}
+
+/** 지갑 고르기 창 아래 「지갑 없이 체험하기」(데모 모드만, DES-975) */
+function TrialWalletChoice({ onStart }: { onStart: () => void }) {
+  const { available } = useTrialWallet();
+  if (!available) return null;
+  return (
+    <div className="grid gap-2 border-t pt-4" data-testid="trial-choice">
+      <p className="text-sm text-muted-foreground">지갑이 없어도 데모를 끝까지 눌러 볼 수 있어요. 브라우저 안에서 임시 주소를 만들고, 실제 돈은 오가지 않아요.</p>
+      <TrialWalletButton onStart={onStart} testId="trial-wallet-picker" />
+    </div>
   );
 }

@@ -17,6 +17,7 @@ import { DEMO_ASSET } from "@/lib/lease/catalog";
 import type { RoundInfo } from "@/lib/lease/types";
 import { useAlerts } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
+import { TrialWalletButton } from "./TrialWallet";
 import { TxLink } from "./TxLink";
 import { ActionResult, fmtDate, MissingTx, pendingLabel, StatusPill, TxHistoryNote, usd } from "./ui";
 
@@ -53,7 +54,7 @@ export function DividendsView() {
 
       {!connected ? (
         <NoticeBar tone="info" variant="inline">
-          지갑을 연결하면 내 배당이 보여요.
+          지갑을 연결하면 내 배당이 보여요. <TrialWalletButton variant="link" />
         </NoticeBar>
       ) : !holder && snap ? (
         <NoticeBar tone="info" variant="inline">

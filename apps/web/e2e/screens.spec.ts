@@ -141,3 +141,88 @@ test("데모: 지도 패널의 내 보유는 지금처럼 샘플 숫자와 「�
   await expect(hold.locator(".big")).toHaveText("1,200 토큰");
   expect(errors).toEqual([]);
 });
+
+// DES-975: 지갑 확장이 없는 사람(시험 지갑을 넣지 않음)이 「지갑 없이 체험하기」로 청약 → 배당 → Reserve까지 끝까지 간다
+test("데모: 지갑 확장 없이 「지갑 없이 체험하기」로 청약 → 배당 받기 → Reserve 해제·받기(DES-975)", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+    await page.evaluate(() => window.scrollTo(0, 0)); // 내려간 채 찍으면 머리글이 가운데 끼어 찍힌다
+    await page.screenshot({ path: `${SHOTS}/${info.project.name}-trial-${name}.png`, fullPage: true });
+  };
+  // 지나온 화면은 숨긴 채 DOM에 남는다(Activity). 보이는 단추만 본다
+  const trialBtn = page.getByTestId("trial-wallet").filter({ visible: true });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.route("**/api/ships", (r) => r.fulfill({ json: { replay: null, ships: [] } }));
+  await page.addInitScript(() => window.localStorage.setItem("bv.tutorial.seen", "1"));
+
+  // 배당·Reserve의 「지갑을 연결하면…」 안내 옆에 단추가 있다
+  await page.goto("/dividends");
+  await expect(page.getByText("지갑을 연결하면 내 배당이 보여요.")).toBeVisible();
+  await expect(trialBtn).toBeVisible();
+  await shot("01-dividends-empty");
+  await page.getByRole("link", { name: "Reserve", exact: true }).click();
+  await expect(page.getByText("지갑을 연결하면 보관 중인 내 몫이 보여요.")).toBeVisible();
+  await expect(trialBtn).toBeVisible();
+
+  // 지갑 고르기: 설치한 지갑이 없다는 안내 아래에 체험 단추
+  await page.getByRole("link", { name: "청약", exact: true }).click();
+  await page.getByRole("button", { name: "지갑 연결" }).click();
+  const picker = page.getByRole("dialog");
+  await expect(picker).toContainText("이 브라우저에 솔라나 지갑이 없어요.");
+  await expect(picker.getByTestId("trial-wallet-picker")).toBeVisible();
+  await shot("02-picker-no-wallet");
+  await picker.getByRole("button", { name: "닫기" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // 청약 화면의 결제 단추 아래 체험 단추 → 바로 연결, 지갑 칩에 「체험」
+  await expect(trialBtn).toBeVisible();
+  await shot("03-subscribe-not-connected");
+  await trialBtn.click();
+  await expect(page.locator(".wal").first()).toBeVisible();
+  await expect(page.getByTestId("trial-mark")).toHaveText("체험");
+  await expect(trialBtn).toHaveCount(0);
+  await page.locator(".wal").first().click();
+  await expect(page.getByTestId("wallet-address")).toHaveText(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  await expect(page.getByTestId("trial-note")).toContainText("실제 돈이 아니고");
+  await page.locator(".wal").first().click();
+
+  await page.getByTestId("quick-100000").click();
+  for (const i of [1, 2, 3]) await page.getByTestId(`risk-${i}`).check();
+  await expect(page.getByTestId("pay")).toBeEnabled();
+  await page.getByTestId("pay").click();
+  await expect(page.getByText("청약했어요!")).toBeVisible();
+  await shot("04-subscribed");
+
+  await page.getByRole("link", { name: "배당", exact: true }).click();
+  await page.getByTestId("claim-all").click();
+  await expect(page.getByRole("status").filter({ hasText: "데모로 처리했어요" })).toBeVisible();
+  await shot("05-dividends-claimed");
+
+  await page.getByRole("link", { name: "Reserve", exact: true }).click();
+  await expect(page.getByTestId("reserve-held")).not.toHaveText("0 USDC");
+  await shot("06-reserve");
+  await page.getByTestId("release").click();
+  await expect(page.getByTestId("reserve-held")).toHaveText("0 USDC");
+  await page.getByTestId("reserve-claim").click();
+  await expect(page.getByRole("status").filter({ hasText: "데모로 처리했어요" })).toBeVisible();
+  await shot("07-reserve-released");
+
+  // 새로고침하면 키가 없어져 새 체험 주소로 처음부터(데모 기록도 메모리라 같다)
+  const before = await page.locator(".wal").first().getAttribute("title");
+  await page.reload();
+  await expect(page.getByTestId("trial-mark")).toBeVisible();
+  await expect(page.locator(".wal").first()).not.toHaveAttribute("title", before ?? "");
+  await page.getByRole("link", { name: "배당", exact: true }).click();
+  await expect(page.getByTestId("claimed-total")).toHaveText("0 USDC");
+
+  // 연결 끊기 → 다시 단추가 보인다
+  await page.locator(".wal").first().click();
+  await page.getByRole("button", { name: "연결 끊기" }).click();
+  await expect(trialBtn).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
