@@ -71,7 +71,6 @@ const SCENES = [
       { side: SIDE, from: "r2.done-1", to: "s6.deposited+2.5" },
       { side: SIDE, from: "s6.notice-1", to: "s6.end" },
     ],
-    sub: "7일 · 30% · 2회는 데모 가정",
   },
   {
     id: "07",
