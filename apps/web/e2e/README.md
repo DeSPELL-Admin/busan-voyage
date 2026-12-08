@@ -11,6 +11,15 @@ Playwright와 시험 지갑(`test-wallet.ts`)으로 돈다. 시험 지갑은 페
 pnpm -C apps/web e2e
 ```
 
+「지갑 없이 체험하기」(DES-975) 시험은 시험 지갑을 넣지 않고 체험 지갑으로 청약 → 배당 받기 → Reserve 해제·받기를 한다.
+`E2E_SHOTS`가 있으면 `<desktop|phone>-trial-01-dividends-empty` ~ `-07-reserve-released`를 찍는다.
+
+체인 모드에 그 단추와 체험 지갑이 없는지는 validator 없이 따로 본다(웹을 `NEXT_PUBLIC_LEASE_SOURCE=chain`으로 직접 띄운다. 3101을 비워 둔다).
+
+```bash
+E2E_MODE=chain pnpm -C apps/web e2e chain/trial-wallet-absent
+```
+
 ## 체인 모드 (`chain/investor-flow.spec.ts`)
 
 로컬 validator의 lease_monitor(DES-868)로 데모 2·4·5·6단계를 화면에서 끝까지 한다.

@@ -23,6 +23,7 @@ import { ANNUAL_LIMIT_KRW, DEMO_KRW_PER_USDC, formatAmount, krwToUsdcUnits, pars
 import { useAlerts, type ShipStatus } from "./AlertCenter";
 import { useLease } from "./LeaseProvider";
 import { clusterLabel, solanaConfig } from "@/lib/solana/config";
+import { TrialWalletButton, useTrialWallet } from "./TrialWallet";
 import { openTutorial } from "./Tutorial";
 import { ActionResult, fmtDate, pendingLabel } from "./ui";
 
@@ -42,6 +43,7 @@ const MAX_INPUT_KRW = 1_000_000_000n;
 export function SubscribeView() {
   const { source, snap, loadError, pending, phase, act } = useLease();
   const { connected, publicKey } = useWallet();
+  const trial = useTrialWallet();
   const owner = publicKey?.toBase58() ?? null;
   const asset = snap?.asset ?? DEMO_ASSET;
   // 체인 모드에서 리스를 읽기 전(또는 못 읽었을 때)에는 데모 자산의 배를 보이지 않는다. 다른 배로 보일 수 있다(DES-935)
@@ -78,7 +80,9 @@ export function SubscribeView() {
   const reason = !allChecked
     ? "위 세 가지를 모두 확인하면 결제할 수 있어요."
     : !connected
-      ? "오른쪽 위 「지갑 연결」로 지갑을 먼저 연결해 주세요."
+      ? trial.available
+        ? "오른쪽 위 「지갑 연결」로 지갑을 연결하거나, 「지갑 없이 체험하기」를 눌러 주세요."
+        : "오른쪽 위 「지갑 연결」로 지갑을 먼저 연결해 주세요."
       : !snap
         ? "상품 정보를 읽는 중이에요."
         : !asset.subscriptionOpen
@@ -303,6 +307,8 @@ export function SubscribeView() {
                 {reason}
               </p>
             ) : null}
+            {/* 데모 모드에서 지갑이 없으면 바로 체험 지갑으로(DES-975). 체인 모드는 그리지 않는다 */}
+            {!connected ? <TrialWalletButton /> : null}
             <p className="text-center text-xs text-balance text-muted-foreground">
               데모: 1 USDC = {won.format(DEMO_KRW_PER_USDC)}원으로 바꿔 지갑의 {NET_USDC}로 결제해요.
             </p>
