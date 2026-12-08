@@ -27,16 +27,11 @@ export const SHIP_SAMPLES: Record<string, ShipSample> = {
   B: { fuel: 22, spread: 120, lease: 986, avg: 1.6, hold: 800, est: 25600, seed: 2 },
 };
 
-export const BAND_HEX: Record<CoverageBand, string> = {
-  safe: "#22B07D",
-  caution: "#FF9F1C",
-  danger: "#F0544F",
-};
 export const fmtCov = (v: number) => v.toFixed(1) + "×";
 
-/** ECA 안 배의 배지 회색. 지도 팔레트의 회색(게이지 눈금 숫자와 같은 색)이라 경제성 띠 색(초록·주황·빨강)과 헷갈리지 않는다.
- * 패널 상태 줄도 같은 회색을 voyage.css `--eca-gray`로 쓰니 바꿀 때 함께 바꾼다 */
-export const ECA_GRAY = "#6A7290";
+/** 배수 칩의 상태. voyage.css가 `.pill.b-<tone>`·`.v.b-<tone>`으로 모양(● ◆ ■ ○)과 글자색을 입힌다(DES-957 「잉크 + 점」).
+ * ECA 안은 경제성 띠(안전·주의·위험)와 헷갈리지 않게 따로 「eca」(○ 회색)다 */
+export type CovTone = CoverageBand | "eca";
 
 export interface CovBadge {
   /** 지도 위 배 이름표의 배지 글 */
@@ -45,7 +40,7 @@ export interface CovBadge {
   card: string;
   /** 선택 선박 패널의 큰 글자. 바로 아래 상태 줄에 「ECA 안」이 있어 ECA 안에서는 「쉬는 중」만 쓴다 */
   panel: string;
-  color: string;
+  tone: CovTone;
 }
 
 /**
@@ -54,9 +49,9 @@ export interface CovBadge {
  * 「쉬는 중」은 출항 직후·도착(상하이는 ECA 안)·ECA 재진입 어느 때에도 맞고, 패널 상태 줄 「스크러버 쉬는 중」과 같은 말이다.
  */
 export function covBadge(st: { inEca: boolean; coverage: number; band: CoverageBand }): CovBadge {
-  if (st.inEca) return { label: "ECA 안 · 쉬는 중", card: "ECA 안", panel: "쉬는 중", color: ECA_GRAY };
+  if (st.inEca) return { label: "ECA 안 · 쉬는 중", card: "ECA 안", panel: "쉬는 중", tone: "eca" };
   const t = fmtCov(st.coverage);
-  return { label: t, card: t, panel: t, color: BAND_HEX[st.band] };
+  return { label: t, card: t, panel: t, tone: st.band };
 }
 
 /** 주변 선박(회색). 항로만 있고 수치는 없다. */

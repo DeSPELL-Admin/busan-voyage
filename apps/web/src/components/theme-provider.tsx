@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import type * as React from "react";
 
 // layout.tsx viewport.themeColor와 같은 값(밝게 --background, 어둡게 --background)
-const BAR = { light: "#faf7f0", dark: "#10142a" } as const;
+const BAR = { light: "#ffffff", dark: "#10142a" } as const;
 
 export function ThemeProvider({ children, ...props }: React.ComponentProps<typeof NextThemesProvider>) {
   return (
