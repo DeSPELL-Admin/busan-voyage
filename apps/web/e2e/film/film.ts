@@ -303,6 +303,7 @@ async function openClip(browser: Browser, name: string, size: { w: number; h: nu
     storageState: opts.storageState,
     locale: "ko-KR",
     timezoneId: "Asia/Seoul",
+    colorScheme: "light", // 앱은 시스템 테마를 따른다. 영상은 밝은 테마로 찍는다
   });
   await retryRpcInBrowser(ctx);
   const page = await ctx.newPage();
