@@ -3,7 +3,7 @@
 //   - 연결할 때마다 새 주소를 만든다. 비밀키는 남기지 않는다(주소만 쓰고 버린다). 새로고침하면 처음부터(데모 기록과 같다).
 //   - signTransaction·signMessage를 두지 않아 useWallet().signTransaction이 비고, sendTransaction은 늘 거절한다.
 //   - 체인 모드에서는 만들지도 연결하지도 않는다(trialWallets, connect의 kind 검사).
-import { BaseWalletAdapter, WalletReadyState, WalletSendTransactionError, type WalletName } from "@solana/wallet-adapter-base";
+import { BaseWalletAdapter, WalletConnectionError, WalletReadyState, WalletSendTransactionError, type WalletName } from "@solana/wallet-adapter-base";
 import { Keypair, type PublicKey } from "@solana/web3.js";
 
 export const TRIAL_WALLET_NAME = "체험 지갑(데모)" as WalletName<"체험 지갑(데모)">;
@@ -43,7 +43,12 @@ export class TrialWalletAdapter extends BaseWalletAdapter<"체험 지갑(데모)
       this.emit("connect", this.key);
       return;
     }
-    if (this.kind !== "demo") throw new Error("체험 지갑은 데모 모드에서만 써요");
+    if (this.kind !== "demo") {
+      // error 이벤트로도 알려야 WalletProvider의 onError(지갑 단추 옆 글)에 보인다
+      const e = new WalletConnectionError("체험 지갑은 데모 모드에서만 써요");
+      this.emit("error", e);
+      throw e;
+    }
     // 주소만 쓴다. 비밀키는 이 함수 밖으로 나가지 않고 버려진다
     this.key = Keypair.generate().publicKey;
     this.emit("connect", this.key);

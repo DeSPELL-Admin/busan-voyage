@@ -8,14 +8,13 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { TRIAL_WALLET_NAME } from "../../src/lib/solana/trial-wallet";
 
 const PORT = Number(process.env.WEB_PORT ?? 3101);
 const BASE = `http://localhost:${PORT}`;
 const SHOTS = process.env.E2E_SHOTS;
 const WEB_DIR = path.resolve(__dirname, "../..");
 const OUT = process.env.E2E_OUT ?? path.join(WEB_DIR, "test-results");
-/** 데모 모드의 체험 지갑 이름(lib/solana/trial-wallet.ts의 TRIAL_WALLET_NAME) */
-const TRIAL_WALLET_NAME = "체험 지갑(데모)";
 
 let web: ChildProcess | null = null;
 

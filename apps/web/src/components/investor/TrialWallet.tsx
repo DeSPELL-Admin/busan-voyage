@@ -10,21 +10,22 @@ import { cn } from "@/lib/utils";
 import { useWalletError } from "./wallet-error";
 
 export function useTrialWallet() {
-  const { wallets, wallet, connected, connecting, select, connect } = useWallet();
+  const { wallets, wallet, connected, connecting, select } = useWallet();
   const { clear } = useWalletError();
   const available = wallets.some((w) => isTrialWalletName(w.adapter.name));
-  const active = connected && isTrialWalletName(wallet?.adapter.name);
   function start() {
     if (!available) return;
     clear();
-    // 이미 체험 지갑을 골라 둔 채 끊겨 있으면 select가 아무것도 하지 않아 직접 연결한다(실패는 onError가 보인다)
+    // 이미 체험 지갑을 골라 둔 채 끊겨 보이면 select가 아무것도 하지 않아 어댑터에 직접 연결을 부탁한다.
+    // useWallet().connect는 어댑터가 이미 연결돼 있으면(개발 모드 StrictMode가 화면 상태만 지운 때) 그냥 돌아가
+    // connect 이벤트가 다시 나지 않는다. 어댑터는 다시 알린다. 실패는 어댑터가 error 이벤트로 알려 onError가 보인다
     if (isTrialWalletName(wallet?.adapter.name)) {
-      if (!connected) connect().catch(() => {});
+      if (!connected) wallet!.adapter.connect().catch(() => {});
       return;
     }
     select(TRIAL_WALLET_NAME); // autoConnect가 켜져 있어 고르면 바로 연결된다
   }
-  return { available, active, connecting, start };
+  return { available, connecting, start };
 }
 
 /** 「지갑 없이 체험하기」 단추. button: 테두리 단추 · link: 안내 문장 안 글자 단추 */
